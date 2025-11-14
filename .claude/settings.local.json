@@ -18,7 +18,11 @@
       "Bash(mkdir:*)",
       "Bash(curl:*)",
       "WebFetch(domain:infini-cloud.net)",
-      "WebFetch(domain:zhuanlan.zhihu.com)"
+      "WebFetch(domain:zhuanlan.zhihu.com)",
+      "Bash(git reset HEAD -20250917191854 -20250917191926)",
+      "Bash(git reset:*)",
+      "Bash(git commit:*)",
+      "Bash(git config:*)"
     ],
     "deny": [],
     "ask": []
