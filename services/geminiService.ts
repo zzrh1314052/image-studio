@@ -113,20 +113,38 @@ export const generateIllustratedCards = async (prompt: string, style: ImageStyle
       if (images.length > 0) return images.slice(0, 4);
 
     } else if (model === ImageModel.IMAGEN) {
-      const fullPrompt = `An educational infographic in a 16:9 widescreen aspect ratio. The image should visually explain the concept of "${prompt}". Art Style: ${stylePrompts[style]}. The image must contain clear, concise, and readable English text to label key elements and provide brief explanations. No Chinese characters.`;
-      const response = await ai.models.generateImages({
+      // 使用 Gemini 2.5 Flash Image (已从 imagen-4.0 迁移)
+      const fullPrompt = `
+        **Primary Goal:** Generate a set of exactly 4 distinct, separate educational infographic images to explain the concept of: "${prompt}".
+
+        **CRITICAL REQUIREMENTS FOR ALL 4 IMAGES:**
+        1.  **Quantity:** You MUST generate exactly FOUR separate images. Do not generate a single composite image.
+        2.  **Aspect Ratio:** Each of the four images MUST be in a 16:9 widescreen aspect ratio.
+        3.  **Style:** Adhere strictly to the following style: ${stylePrompts[style]}. Use a solid, simple background color for all images to ensure the main content stands out.
+        4.  **Text:** All text must be in clear, concise, and readable English. No Chinese characters. Use text to label key elements and provide brief explanations.
+        5.  **Consistency:** Maintain a unified color palette and artistic style across all 4 images, so they look like a cohesive series.
+        6.  **Content Progression:** Each image should logically build upon the previous one. They should illustrate different key aspects or steps of the concept, forming a clear, step-by-step visual narrative from the first image to the last.
+      `;
+      const response = await ai.models.generateContent({
         model: model,
-        prompt: fullPrompt,
+        contents: {
+          parts: [{ text: fullPrompt }],
+        },
         config: {
-          numberOfImages: 4,
-          outputMimeType: 'image/jpeg',
-          aspectRatio: '16:9',
+          responseModalities: [Modality.IMAGE, Modality.TEXT],
         },
       });
 
-      if (response.generatedImages && response.generatedImages.length > 0) {
-        return response.generatedImages.map(img => `data:image/jpeg;base64,${img.image.imageBytes}`);
+      const images: string[] = [];
+      if (response.candidates && response.candidates.length > 0) {
+        for (const part of response.candidates[0].content.parts) {
+          if (part.inlineData && part.inlineData.data) {
+            const mimeType = part.inlineData.mimeType;
+            images.push(`data:${mimeType};base64,${part.inlineData.data}`);
+          }
+        }
       }
+      if (images.length > 0) return images.slice(0, 4);
     }
 
     throw new Error("AI未能生成任何图片。请尝试更换您的问题或风格。");
@@ -189,15 +207,15 @@ export const generateComicStrip = async (story: string, style: ImageStyle, apiKe
             throw new Error(`AI failed to generate the correct number of prompts. Expected ${numberOfImages}, got ${panelPrompts.length}.`);
         }
 
-        // Step 2: Generate an image for each prompt using Imagen
+        // Step 2: Generate an image for each prompt using Gemini 2.5 Flash Image
         const imageGenerationPromises = panelPrompts.map(panelPrompt => {
-            return ai.models.generateImages({
-                model: ImageModel.IMAGEN,
-                prompt: panelPrompt,
+            return ai.models.generateContent({
+                model: ImageModel.IMAGEN, // 现在使用 gemini-2.5-flash-image-preview
+                contents: {
+                    parts: [{ text: panelPrompt }],
+                },
                 config: {
-                    numberOfImages: 1,
-                    outputMimeType: 'image/jpeg',
-                    aspectRatio: '16:9',
+                    responseModalities: [Modality.IMAGE, Modality.TEXT],
                 },
             });
         });
@@ -205,8 +223,11 @@ export const generateComicStrip = async (story: string, style: ImageStyle, apiKe
         const imageResponses = await Promise.all(imageGenerationPromises);
 
         const images: string[] = imageResponses.map(response => {
-            if (response.generatedImages && response.generatedImages.length > 0) {
-                return `data:image/jpeg;base64,${response.generatedImages[0].image.imageBytes}`;
+            if (response.candidates && response.candidates.length > 0) {
+                const imagePart = response.candidates[0].content.parts.find(p => p.inlineData);
+                if (imagePart?.inlineData) {
+                    return `data:${imagePart.inlineData.mimeType};base64,${imagePart.inlineData.data}`;
+                }
             }
             // Throw an error or return a placeholder if a panel fails
             throw new Error("One or more story panels failed to generate.");
@@ -356,34 +377,44 @@ export const generateTextToImage = async (prompt: string, negativePrompt: string
     if (!apiKey) {
       throw new Error("API Key is required to generate images.");
     }
-    const ai = new GoogleGenAI({ 
+    const ai = new GoogleGenAI({
         apiKey,
         httpOptions: {
             baseUrl: 'https://api.ai-wave.org/gemini'
         }
     });
-  
+
     try {
-      const config: GenerateImagesConfig = {
-        numberOfImages: numberOfImages,
-        outputMimeType: 'image/jpeg',
-        aspectRatio: aspectRatio,
-      };
-
+      // 使用 Gemini 2.5 Flash Image (已从 imagen-4.0 迁移)
+      let fullPrompt = prompt;
       if (negativePrompt && negativePrompt.trim()) {
-        config.negativePrompt = negativePrompt.trim();
+        fullPrompt += `\n\nIMPORTANT: DO NOT include or depict: ${negativePrompt.trim()}`;
+      }
+      fullPrompt += `\n\nGenerate exactly ${numberOfImages} distinct images in ${aspectRatio} aspect ratio.`;
+
+      const response = await ai.models.generateContent({
+        model: ImageModel.IMAGEN, // 现在使用 gemini-2.5-flash-image-preview
+        contents: {
+          parts: [{ text: fullPrompt }],
+        },
+        config: {
+          responseModalities: [Modality.IMAGE, Modality.TEXT],
+        },
+      });
+
+      const images: string[] = [];
+      if (response.candidates && response.candidates.length > 0) {
+        for (const part of response.candidates[0].content.parts) {
+          if (part.inlineData && part.inlineData.data) {
+            images.push(`data:${part.inlineData.mimeType};base64,${part.inlineData.data}`);
+          }
+        }
       }
 
-      const response = await ai.models.generateImages({
-        model: ImageModel.IMAGEN,
-        prompt: prompt,
-        config: config,
-      });
-  
-      if (response.generatedImages && response.generatedImages.length > 0) {
-        return response.generatedImages.map(img => `data:image/jpeg;base64,${img.image.imageBytes}`);
+      if (images.length > 0) {
+        return images.slice(0, numberOfImages);
       }
-  
+
       throw new Error("AI未能生成任何图片。请尝试更换您的提示词。");
     } catch (error) {
       throw handleApiError(error);
@@ -567,14 +598,23 @@ export const generateInpainting = async (prompt: string, originalImageFile: File
   }
 };
 
-export const generateVideo = async (prompt: string, startFile: File, aspectRatio: '16:9' | '9:16', cameraMovement: CameraMovement, apiKey: string): Promise<any> => {
+export const generateVideo = async (
+  prompt: string,
+  startFile: File,
+  aspectRatio: '16:9' | '9:16',
+  cameraMovement: CameraMovement,
+  videoModel: string,
+  apiKey: string
+): Promise<any> => {
     if (!apiKey) {
         throw new Error("API Key is required to generate videos.");
     }
-    const ai = new GoogleGenAI({ 
+
+    // 使用新的 API 端点
+    const ai = new GoogleGenAI({
         apiKey,
         httpOptions: {
-            baseUrl: 'https://api.ai-wave.org/gemini'
+            baseUrl: 'https://jp.duckcoding.com/v1'
         }
     });
 
@@ -586,9 +626,9 @@ export const generateVideo = async (prompt: string, startFile: File, aspectRatio
 
     const fullPrompt = movementPrompts[cameraMovement] + prompt;
     const imagePart = await fileToGenerativePart(startFile);
-    
+
     const requestPayload: any = {
-        model: 'veo-3.0-generate-preview',
+        model: videoModel,
         prompt: fullPrompt,
         image: {
             imageBytes: imagePart.inlineData.data,
@@ -655,10 +695,10 @@ export const getVideosOperation = async (operation: any, apiKey: string): Promis
     if (!apiKey) {
         throw new Error("API Key is required.");
     }
-    const ai = new GoogleGenAI({ 
+    const ai = new GoogleGenAI({
         apiKey,
         httpOptions: {
-            baseUrl: 'https://api.ai-wave.org/gemini'
+            baseUrl: 'https://jp.duckcoding.com/v1'
         }
     });
     try {

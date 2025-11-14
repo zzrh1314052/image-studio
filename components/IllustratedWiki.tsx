@@ -124,8 +124,8 @@ export const IllustratedWiki: React.FC<IllustratedWikiProps> = ({
           <div className="flex items-center justify-center gap-3">
             <span className="text-slate-600 text-sm font-medium">模型：</span>
             <div className="flex items-center justify-center gap-2 bg-slate-100 p-1 rounded-full">
-              <ModelButton value={ImageModel.IMAGEN} label="Imagen 4.0" />
-              <ModelButton value={ImageModel.NANO_BANANA} label="Nano-Banana" />
+              <ModelButton value={ImageModel.IMAGEN} label="Gemini 2.5 Flash" />
+              <ModelButton value={ImageModel.NANO_BANANA} label="Gemini 2.5 Flash" />
             </div>
           </div>
         </div>

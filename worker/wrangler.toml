@@ -1,0 +1,11 @@
+name = "image-studio-webdav-proxy"
+main = "src/index.ts"
+compatibility_date = "2025-01-14"
+compatibility_flags = ["nodejs_compat"]
+
+# Cloudflare Workers 配置
+# 部署命令: npx wrangler deploy
+
+[vars]
+# 可选: 在这里设置默认 WebDAV 服务器地址
+# DEFAULT_WEBDAV_URL = "https://ajiro.infini-cloud.net/dav/"

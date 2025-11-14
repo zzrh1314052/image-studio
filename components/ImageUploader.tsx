@@ -3,6 +3,8 @@ import React, { useState, useEffect, useRef } from 'react';
 import { UploadIcon } from './icons/UploadIcon';
 import { XCircleIcon } from './icons/XCircleIcon';
 import { PlusIcon } from './icons/PlusIcon';
+import { EditIcon } from './icons/EditIcon';
+import { ImageEditorModal } from './ImageEditorModal';
 
 interface ImageUploaderProps {
   files: File[];
@@ -35,6 +37,7 @@ export const ImageUploader: React.FC<ImageUploaderProps> = ({ files, onFilesChan
   const [error, setError] = useState<string | null>(null);
   const [isDragActive, setIsDragActive] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const [editingIndex, setEditingIndex] = useState<number | null>(null);
 
   useEffect(() => {
     // When the files prop changes, create new preview URLs
@@ -123,6 +126,24 @@ export const ImageUploader: React.FC<ImageUploaderProps> = ({ files, onFilesChan
     const newFiles = files.filter((_, index) => index !== fileIndex);
     onFilesChange(newFiles);
   };
+
+  const handleEditClick = (index: number, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setEditingIndex(index);
+  };
+
+  const handleEditSave = (editedFile: File) => {
+    if (editingIndex === null) return;
+
+    const newFiles = [...files];
+    newFiles[editingIndex] = editedFile;
+    onFilesChange(newFiles);
+    setEditingIndex(null);
+  };
+
+  const handleEditClose = () => {
+    setEditingIndex(null);
+  };
   
   return (
     <div className="w-full">
@@ -169,17 +190,28 @@ export const ImageUploader: React.FC<ImageUploaderProps> = ({ files, onFilesChan
                 >
                     <img src={preview.url} alt={`Preview of ${preview.name}`} className="w-full h-full object-cover"/>
                     {!disabled && (
-                        <button
-                            onClick={(e) => {
-                                e.stopPropagation();
-                                removeFile(preview.id);
-                            }}
-                            className="absolute top-1.5 right-1.5 bg-black/50 text-white rounded-full p-0.5
-                                    opacity-0 group-hover:opacity-100 transition-opacity hover:bg-black/70"
-                            aria-label={`Remove ${preview.name}`}
-                        >
-                            <XCircleIcon className="w-5 h-5" />
-                        </button>
+                        <>
+                            <button
+                                onClick={(e) => handleEditClick(index, e)}
+                                className="absolute top-1.5 left-1.5 bg-black/50 text-white rounded-full p-1.5
+                                        opacity-0 group-hover:opacity-100 transition-opacity hover:bg-black/70"
+                                aria-label={`Edit ${preview.name}`}
+                                title="编辑图片"
+                            >
+                                <EditIcon className="w-4 h-4" />
+                            </button>
+                            <button
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    removeFile(preview.id);
+                                }}
+                                className="absolute top-1.5 right-1.5 bg-black/50 text-white rounded-full p-0.5
+                                        opacity-0 group-hover:opacity-100 transition-opacity hover:bg-black/70"
+                                aria-label={`Remove ${preview.name}`}
+                            >
+                                <XCircleIcon className="w-5 h-5" />
+                            </button>
+                        </>
                     )}
                     <div className="absolute bottom-0 left-0 right-0 bg-black/60 text-white text-xs p-1.5 truncate">
                         {preview.name}
@@ -207,6 +239,14 @@ export const ImageUploader: React.FC<ImageUploaderProps> = ({ files, onFilesChan
       <p className="text-xs text-slate-500 mt-2 text-center">
         支持 JPG, PNG, GIF, WEBP (最多 {maxFiles} 张, 每张不超过 {MAX_SIZE_MB}MB)
       </p>
+
+      {/* Image Editor Modal */}
+      <ImageEditorModal
+        isOpen={editingIndex !== null}
+        onClose={handleEditClose}
+        imageFile={editingIndex !== null ? files[editingIndex] : null}
+        onSave={handleEditSave}
+      />
     </div>
   );
 };

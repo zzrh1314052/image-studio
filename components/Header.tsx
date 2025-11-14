@@ -6,6 +6,7 @@ import { BookOpenIcon } from './icons/BookOpenIcon';
 interface HeaderProps {
   onApiKeyClick: (() => void) | undefined; // 修改类型以允许undefined
   onImportExportClick: () => void;
+  onWebDAVClick: () => void; // 新增云同步点击回调
   appMode: AppMode;
   onModeChange: (mode: AppMode) => void;
   isLoading: boolean;
@@ -32,7 +33,7 @@ const ModeButton: React.FC<{
   );
 };
 
-export const Header: React.FC<HeaderProps> = ({ onApiKeyClick, onImportExportClick, appMode, onModeChange, isLoading }) => {
+export const Header: React.FC<HeaderProps> = ({ onApiKeyClick, onImportExportClick, onWebDAVClick, appMode, onModeChange, isLoading }) => {
   const titles = {
     wiki: { icon: '💡', text: '图解百科' },
     textToImage: { icon: '✨', text: '以文生图' },
@@ -40,6 +41,7 @@ export const Header: React.FC<HeaderProps> = ({ onApiKeyClick, onImportExportCli
     video: { icon: '🎬', text: '图生视频' },
     infiniteCanvas: { icon: '🌌', text: '无限画布' },
     comicStrip: { icon: <BookOpenIcon className="w-6 h-6" />, text: '连环画本' },
+    promptManager: { icon: '📝', text: '提示词管理器' },
   };
 
   const { icon, text } = titles[appMode];
@@ -74,17 +76,31 @@ export const Header: React.FC<HeaderProps> = ({ onApiKeyClick, onImportExportCli
     </button>
   );
 
-  const ModeSwitcher = () => (
-    <div className="flex items-center bg-slate-200/80 p-1 rounded-full overflow-x-auto">
-      <ModeButton label="图解百科" isActive={appMode === 'wiki'} onClick={() => onModeChange('wiki')} disabled={isLoading} />
-      <ModeButton label="连环画本" isActive={appMode === 'comicStrip'} onClick={() => onModeChange('comicStrip')} disabled={isLoading} />
-      <ModeButton label="无限画布" isActive={appMode === 'infiniteCanvas'} onClick={() => onModeChange('infiniteCanvas')} disabled={isLoading} />
-      <ModeButton label="以文生图" isActive={appMode === 'textToImage'} onClick={() => onModeChange('textToImage')} disabled={isLoading} />
-      <ModeButton label="以图生图" isActive={appMode === 'imageToImage'} onClick={() => onModeChange('imageToImage')} disabled={isLoading} />
-      <ModeButton label="图生视频" isActive={appMode === 'video'} onClick={() => onModeChange('video')} disabled={isLoading} />
-    </div>
+  // 新增 WebDAV 云同步按钮
+  const WebDAVButton = () => (
+    <button
+      onClick={onWebDAVClick}
+      className="p-2 rounded-full text-slate-600 hover:bg-slate-200 hover:text-slate-800 transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
+      aria-label="云同步设置"
+    >
+      <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z" />
+      </svg>
+    </button>
   );
 
+  const ModeSwitcher = () => (
+    <div className="flex items-center bg-slate-200/80 p-1 rounded-full overflow-x-auto">
+      <ModeButton label="图解百科" isActive={appMode === 'wiki'} onClick={() => onModeChange('wiki')} disabled={isLoading} />
+      <ModeButton label="连环画本" isActive={appMode === 'comicStrip'} onClick={() => onModeChange('comicStrip')} disabled={isLoading} />
+      <ModeButton label="无限画布" isActive={appMode === 'infiniteCanvas'} onClick={() => onModeChange('infiniteCanvas')} disabled={isLoading} />
+      <ModeButton label="以文生图" isActive={appMode === 'textToImage'} onClick={() => onModeChange('textToImage')} disabled={isLoading} />
+      <ModeButton label="以图生图" isActive={appMode === 'imageToImage'} onClick={() => onModeChange('imageToImage')} disabled={isLoading} />
+      <ModeButton label="图生视频" isActive={appMode === 'video'} onClick={() => onModeChange('video')} disabled={isLoading} />
+      <ModeButton label="提示词管理器" isActive={appMode === 'promptManager'} onClick={() => onModeChange('promptManager')} disabled={isLoading} />
+    </div>
+  );
+
   return (
     <header className="bg-white/90 backdrop-blur-sm sticky top-0 z-30 border-b border-slate-200">
       <div className="container mx-auto px-4 py-3">
@@ -97,6 +113,7 @@ export const Header: React.FC<HeaderProps> = ({ onApiKeyClick, onImportExportCli
             <ModeSwitcher />
           </div>
           <div className="flex-1 flex justify-end gap-2">
+            <WebDAVButton />
             <ImportExportButton />
             {/* 只有在非环境变量API Key的情况下才显示API Key按钮 */}
             {onApiKeyClick && (
@@ -110,6 +127,7 @@ export const Header: React.FC<HeaderProps> = ({ onApiKeyClick, onImportExportCli
           <div className="flex items-center justify-between">
             <Title />
             <div className="flex gap-1">
+              <WebDAVButton />
               <ImportExportButton />
               {/* 只有在非环境变量API Key的情况下才显示API Key按钮 */}
               {onApiKeyClick && (

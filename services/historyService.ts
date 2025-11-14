@@ -1,9 +1,11 @@
-import { HistoryRecord } from '../types';
+import { HistoryRecord, PromptTemplate } from '../types';
 
 const DB_NAME = 'ImageStudioHistoryDB';
 const STORE_NAME = 'generations';
 const METADATA_STORE_NAME = 'metadata';
 const DB_VERSION = 3; // Incremented version for new index
+
+const PROMPT_TEMPLATES_KEY = 'promptTemplates';
 
 let db: IDBDatabase | null = null;
 
@@ -183,4 +185,119 @@ export const getTags = async (): Promise<string[]> => {
 
 export const saveTags = async (tags: string[]): Promise<void> => {
     await setMetadata('allTags', tags);
+};
+export const getPromptTemplates = async (): Promise<PromptTemplate[]> => {
+    return (await getMetadata<PromptTemplate[]>(PROMPT_TEMPLATES_KEY)) || [];
+};
+
+export const addPromptTemplate = async (template: PromptTemplate): Promise<PromptTemplate[]> => {
+    const current = await getPromptTemplates();
+    const updated = [template, ...current];
+    await setMetadata(PROMPT_TEMPLATES_KEY, updated);
+    return updated;
+};
+
+export const updatePromptTemplate = async (id: string, updates: Partial<PromptTemplate>): Promise<PromptTemplate[]> => {
+    const current = await getPromptTemplates();
+    const updated = current.map(item => item.id === id ? { ...item, ...updates, id: item.id } : item);
+    await setMetadata(PROMPT_TEMPLATES_KEY, updated);
+    return updated;
+};
+
+export const removePromptTemplate = async (id: string): Promise<PromptTemplate[]> => {
+    const current = await getPromptTemplates();
+    const updated = current.filter(item => item.id !== id);
+    await setMetadata(PROMPT_TEMPLATES_KEY, updated);
+    return updated;
+};
+
+/**
+ * 获取待同步的历史记录(syncedToCloud 为 false 或 undefined)
+ */
+export const getPendingSyncRecords = async (): Promise<HistoryRecord[]> => {
+  const allRecords = await getAllHistory();
+  return allRecords.filter(record => !record.syncedToCloud);
+};
+
+/**
+ * 标记记录为已同步
+ */
+export const markRecordAsSynced = async (id: string): Promise<void> => {
+  const dbInstance = await initDB();
+  return new Promise((resolve, reject) => {
+    const transaction = dbInstance.transaction(STORE_NAME, 'readwrite');
+    const store = transaction.objectStore(STORE_NAME);
+    const getRequest = store.get(id);
+
+    getRequest.onsuccess = () => {
+      const record = getRequest.result;
+      if (record) {
+        record.syncedToCloud = true;
+        const putRequest = store.put(record);
+
+        putRequest.onsuccess = () => resolve();
+        putRequest.onerror = () => {
+          console.error('Failed to update sync status:', putRequest.error);
+          reject(new Error('Could not update sync status.'));
+        };
+      } else {
+        resolve(); // 记录不存在,忽略
+      }
+    };
+
+    getRequest.onerror = () => {
+      console.error('Failed to get record for sync update:', getRequest.error);
+      reject(new Error('Could not get record for sync update.'));
+    };
+  });
+};
+
+/**
+ * 批量标记记录为已同步
+ */
+export const markRecordsAsSynced = async (ids: string[]): Promise<void> => {
+  for (const id of ids) {
+    await markRecordAsSynced(id);
+  }
+};
+
+/**
+ * 重置所有记录的同步状态
+ */
+export const resetSyncStatus = async (): Promise<void> => {
+  const allRecords = await getAllHistory();
+  const dbInstance = await initDB();
+
+  return new Promise((resolve, reject) => {
+    const transaction = dbInstance.transaction(STORE_NAME, 'readwrite');
+    const store = transaction.objectStore(STORE_NAME);
+
+    let completed = 0;
+    let hasError = false;
+
+    if (allRecords.length === 0) {
+      resolve();
+      return;
+    }
+
+    allRecords.forEach(record => {
+      const updatedRecord = { ...record, syncedToCloud: false };
+      const request = store.put(updatedRecord);
+
+      request.onsuccess = () => {
+        completed++;
+        if (completed === allRecords.length) {
+          resolve();
+        }
+      };
+
+      request.onerror = () => {
+        if (!hasError) {
+          hasError = true;
+          console.error('Failed to reset sync status:', request.error);
+          reject(new Error('Could not reset sync status.'));
+        }
+      };
+    });
+  });
 };

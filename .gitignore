@@ -77,3 +77,19 @@ indexeddb/
 
 # FFmpeg.wasm temporary files
 ffmpeg-*
+
+# Cloudflare Worker related
+worker/.wrangler/
+worker/dist/
+
+# Temporary and test files (根项目)
+apifox.html
+doc-*.html
+*.cjs
+prepareDocsConfigScript.js
+root-*.js
+route-*.js
+decodedString.txt
+extracted_stream.txt
+nul
+-*/

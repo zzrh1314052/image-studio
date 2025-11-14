@@ -30,6 +30,7 @@ const modeMap: Record<AppMode, { icon: string; label: string, className: string 
     'textToImage': { icon: '✨', label: '以文生图', className: 'bg-teal-200 text-teal-700' },
     'imageToImage': { icon: '🖼️', label: '以图生图', className: 'bg-purple-200 text-purple-700' },
     'video': { icon: '🎬', label: '图生视频', className: 'bg-sky-200 text-sky-700' },
+    'promptManager': { icon: '📝', label: '提示词管理器', className: 'bg-rose-200 text-rose-700' },
 };
 
 const ModeDisplay: React.FC<{ item: HistoryRecord; isGroupHeader?: boolean }> = ({ item, isGroupHeader = false }) => {

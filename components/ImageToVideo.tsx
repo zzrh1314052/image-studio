@@ -3,7 +3,10 @@ import { ImageUploader } from './ImageUploader';
 import { EmptyState } from './EmptyState';
 import { generateVideo, getVideosOperation } from '../services/geminiService';
 import { fileToBase64 } from '../utils/imageUtils';
-import { CameraMovement } from '../types';
+import { CameraMovement, VideoModel } from '../types';
+
+// 硬编码的视频生成 API 密钥
+const VIDEO_API_KEY = 'sk-cqkqn2y5rvfYDAGZsWhP4gFcV220gqOrOasWg4f9bYcUkipN';
 
 const loadingMessages = [
   "AI导演正在构思剧本...",
@@ -72,6 +75,7 @@ export const ImageToVideo: React.FC<ImageToVideoProps> = ({
   const [operation, setOperation] = useState<any>(null);
   const [loadingMessage, setLoadingMessage] = useState(loadingMessages[0]);
   const [aspectRatio, setAspectRatio] = useState<'16:9' | '9:16'>('16:9');
+  const [videoModel, setVideoModel] = useState<VideoModel>(VideoModel.VEO3_1_FAST);
 
   const pollingIntervalRef = useRef<number | null>(null);
 
@@ -96,12 +100,8 @@ export const ImageToVideo: React.FC<ImageToVideoProps> = ({
   }, [isLoading]);
 
   const pollOperation = async (op: any) => {
-    if (!apiKey) {
-      onGenerationEnd();
-      return;
-    }
     try {
-        const updatedOp = await getVideosOperation(op, apiKey);
+        const updatedOp = await getVideosOperation(op, VIDEO_API_KEY);
         setOperation(updatedOp);
 
         if (updatedOp.done) {
@@ -109,7 +109,7 @@ export const ImageToVideo: React.FC<ImageToVideoProps> = ({
 
             const videoUri = updatedOp.response?.generatedVideos?.[0]?.video?.uri;
             if (videoUri && startFile.length > 0) {
-                const finalUrl = `${videoUri}&key=${apiKey}`;
+                const finalUrl = `${videoUri}&key=${VIDEO_API_KEY}`;
                 const startImageBase64 = await fileToBase64(startFile[0]);
                 await onResult(initialPrompt, finalUrl, startImageBase64, cameraMovement);
             } else {
@@ -127,10 +127,6 @@ export const ImageToVideo: React.FC<ImageToVideoProps> = ({
 
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!apiKey) {
-      onApiKeyNeeded();
-      return;
-    }
     if (startFile.length === 0) {
       setError('请上传一张图片。');
       return;
@@ -146,7 +142,14 @@ export const ImageToVideo: React.FC<ImageToVideoProps> = ({
     setLoadingMessage(loadingMessages[0]);
 
     try {
-      const op = await generateVideo(initialPrompt, startFile[0], aspectRatio, cameraMovement, apiKey);
+      const op = await generateVideo(
+        initialPrompt,
+        startFile[0],
+        aspectRatio,
+        cameraMovement,
+        videoModel,
+        VIDEO_API_KEY
+      );
       setOperation(op);
       pollOperation(op);
     } catch (err) {
@@ -200,11 +203,40 @@ export const ImageToVideo: React.FC<ImageToVideoProps> = ({
                                 <SettingButton label="9:16 竖屏" isActive={aspectRatio === '9:16'} onClick={() => setAspectRatio('9:16')} disabled={isLoading} />
                             </div>
                         </div>
+                        <div>
+                            <h3 className="text-xl font-bold text-slate-700 mb-3">4. 视频模型</h3>
+                            <div className="grid grid-cols-2 gap-2 bg-slate-100 p-1.5 rounded-lg">
+                                <SettingButton
+                                    label="Veo 3.1 Fast"
+                                    isActive={videoModel === VideoModel.VEO3_1_FAST}
+                                    onClick={() => setVideoModel(VideoModel.VEO3_1_FAST)}
+                                    disabled={isLoading}
+                                />
+                                <SettingButton
+                                    label="Veo 3.1"
+                                    isActive={videoModel === VideoModel.VEO3_1}
+                                    onClick={() => setVideoModel(VideoModel.VEO3_1)}
+                                    disabled={isLoading}
+                                />
+                                <SettingButton
+                                    label="Sora Video 15s"
+                                    isActive={videoModel === VideoModel.SORA_VIDEO2_LANDSCAPE_15S}
+                                    onClick={() => setVideoModel(VideoModel.SORA_VIDEO2_LANDSCAPE_15S)}
+                                    disabled={isLoading}
+                                />
+                                <SettingButton
+                                    label="Sora Video HD 15s"
+                                    isActive={videoModel === VideoModel.SORA_VIDEO2_LANDSCAPE_HD_15S}
+                                    onClick={() => setVideoModel(VideoModel.SORA_VIDEO2_LANDSCAPE_HD_15S)}
+                                    disabled={isLoading}
+                                />
+                            </div>
+                        </div>
                     </div>
 
                     {/* Right Column: Prompt & Generate Button */}
                     <div className="md:col-span-7 flex flex-col">
-                        <h3 className="text-xl font-bold text-slate-700 mb-3">4. 输入创意指令</h3>
+                        <h3 className="text-xl font-bold text-slate-700 mb-3">5. 输入创意指令</h3>
                         <textarea
                             id="video-prompt"
                             value={initialPrompt}

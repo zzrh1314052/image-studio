@@ -14,8 +14,15 @@ export enum ImageStyle {
 }
 
 export enum ImageModel {
-  IMAGEN = 'imagen-4.0-generate-preview-06-06',
+  IMAGEN = 'gemini-2.5-flash-image-preview', // 已从 imagen-4.0 迁移到 2.5 flash-image
   NANO_BANANA = 'gemini-2.5-flash-image-preview',
+}
+
+export enum VideoModel {
+  VEO3_1_FAST = 'veo3.1-fast',
+  VEO3_1 = 'veo3.1',
+  SORA_VIDEO2_LANDSCAPE_15S = 'sora_video2-landscape-15s',
+  SORA_VIDEO2_LANDSCAPE_HD_15S = 'sora_video2-landscape-hd-15s',
 }
 
 export interface GeneratedImage {
@@ -24,7 +31,19 @@ export interface GeneratedImage {
   isFavorite?: boolean;
 }
 
-export type AppMode = 'wiki' | 'textToImage' | 'imageToImage' | 'video' | 'infiniteCanvas' | 'comicStrip';
+export type AppMode = 'wiki' | 'textToImage' | 'imageToImage' | 'video' | 'infiniteCanvas' | 'comicStrip' | 'promptManager';
+export type PromptApplyTarget = 'wiki' | 'textToImage' | 'imageToImage' | 'video';
+
+
+export interface PromptTemplate {
+  id: string;
+  title: string;
+  prompt: string;
+  imageDataUrl?: string;
+  createdAt: number;
+  tags?: string[];
+}
+
 export type CameraMovement = 'subtle' | 'zoomIn' | 'zoomOut';
 export type AspectRatio = "1:1" | "16:9" | "9:16" | "4:3" | "3:4";
 export type InspirationStrength = 'low' | 'medium' | 'high' | 'veryHigh';
@@ -40,6 +59,7 @@ export interface HistoryRecord {
   prompt: string;
   style?: ImageStyle; // For wiki mode & comicStrip mode
   model?: ImageModel; // For wiki mode
+  videoModel?: VideoModel; // For video mode
   thumbnail: string; // Base64 thumbnail
   images?: GeneratedImage[]; // For image modes
   videoUrl?: string; // For video mode
@@ -63,4 +83,30 @@ export interface HistoryRecord {
   videoUrls?: (string | null)[]; // For comic strip video mode
   transitionUrls?: (string | null)[]; // For AI smart transitions
   transitionOption?: ComicStripTransitionOption; // User choice for transitions
+  syncedToCloud?: boolean; // 是否已同步到 WebDAV 云端
+}
+
+// WebDAV 配置接口
+export interface WebDAVConfig {
+  url: string; // WebDAV 服务器地址
+  username: string; // 用户名
+  password: string; // 密码(加密存储)
+  enabled: boolean; // 是否启用同步
+  workerUrl: string; // Cloudflare Worker 代理地址
+}
+
+// WebDAV 同步状态
+export interface WebDAVSyncStatus {
+  lastSyncTime: number; // 最后同步时间戳
+  pendingCount: number; // 待同步记录数
+  isSyncing: boolean; // 是否正在同步
+  error?: string; // 错误信息
+}
+
+// WebDAV 操作结果
+export interface WebDAVOperationResult {
+  success: boolean;
+  message?: string;
+  error?: string;
+  data?: any;
 }

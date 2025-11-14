@@ -17,11 +17,14 @@ import { ComicStrip } from './components/ComicStrip';
 import { History } from './components/History';
 import { TagManager } from './components/TagManager';
 import { ComicPanelEditorModal } from './components/ComicPanelEditorModal';
+import { PromptManager } from './components/PromptManager';
 // 新增导入导出模态框组件
 import { ImportExportModal } from './components/ImportExportModal';
-import { ImageStyle, GeneratedImage, HistoryRecord, AppMode, CameraMovement, ImageModel, AspectRatio, InspirationStrength, ComicStripGenerationPhase, ComicStripPanelStatus, ComicStripTransitionStatus, ComicStripTransitionOption } from './types';
+// 新增 WebDAV 云同步组件
+import { WebDAVSettings } from './components/WebDAVSettings';
+import { ImageStyle, GeneratedImage, HistoryRecord, AppMode, CameraMovement, ImageModel, AspectRatio, InspirationStrength, ComicStripGenerationPhase, ComicStripPanelStatus, ComicStripTransitionStatus, ComicStripTransitionOption, PromptTemplate, PromptApplyTarget } from './types';
 import { generateIllustratedCards, generateTextToImage, generateComicStrip, generateVideoScriptsForComicStrip, generateVideo, getVideosOperation, generateVideoTransition } from './services/geminiService';
-import { addHistory, getAllHistory, clearHistory, removeHistoryItem, getTags, saveTags, findHistoryBySourceImage } from './services/historyService';
+import { addHistory, getAllHistory, clearHistory, removeHistoryItem, getTags, saveTags, findHistoryBySourceImage, getPromptTemplates, addPromptTemplate, removePromptTemplate } from './services/historyService';
 import { resizeImage, createThumbnail, base64ToFile, fileToBase64 } from './utils/imageUtils';
 import { stitchVideos } from './utils/videoUtils';
 import { buildStructuredPrompt } from './utils/promptUtils';
@@ -47,9 +50,13 @@ const App: React.FC = () => {
   const [previewImageIndex, setPreviewImageIndex] = useState<number | null>(null);
   const [history, setHistory] = useState<HistoryRecord[]>([]);
   const [selectedHistoryId, setSelectedHistoryId] = useState<string | null>(null);
+  const [promptTemplates, setPromptTemplates] = useState<PromptTemplate[]>([]);
 
   // 新增导入导出模态框状态
   const [isImportExportModalOpen, setIsImportExportModalOpen] = useState<boolean>(false);
+
+  // 新增 WebDAV 云同步设置状态
+  const [showWebDAVSettings, setShowWebDAVSettings] = useState<boolean>(false);
 
   // State for Wiki mode
   const [wikiPrompt, setWikiPrompt] = useState<string>('');
@@ -138,6 +145,12 @@ const App: React.FC = () => {
     }).catch(err => {
         console.error("Failed to load tags:", err);
         setError("无法加载标签。");
+    });
+    getPromptTemplates().then(templates => {
+        setPromptTemplates(templates || []);
+    }).catch(err => {
+        console.error("Failed to load prompt templates:", err);
+        setError("无法加载提示词库。");
     });
   }, []);
 
@@ -1148,6 +1161,92 @@ const handleComicPanelEditComplete = async (index: number, newImageSrc: string, 
     setIsImportExportModalOpen(false);
   };
 
+
+
+  const handlePromptTemplateCreate = async (data: { title: string; prompt: string; imageDataUrl?: string }) => {
+    const newTemplate: PromptTemplate = {
+      id: Date.now().toString() + '-' + Math.random().toString(36).slice(2, 8),
+      title: data.title,
+      prompt: data.prompt,
+      imageDataUrl: data.imageDataUrl,
+      createdAt: Date.now(),
+    };
+
+    try {
+      const updated = await addPromptTemplate(newTemplate);
+      setPromptTemplates(updated);
+      setError(null);
+    } catch (err) {
+      console.error('Failed to save prompt template:', err);
+      setError('保存提示词失败，请稍后重试。');
+      throw err;
+    }
+  };
+
+  const handlePromptTemplateDelete = async (id: string) => {
+    try {
+      const updated = await removePromptTemplate(id);
+      setPromptTemplates(updated);
+    } catch (err) {
+      console.error('Failed to delete prompt template:', err);
+      setError('删除提示词失败，请稍后重试。');
+      throw err;
+    }
+  };
+
+  const handleApplyPromptTemplate = async (template: PromptTemplate, target: PromptApplyTarget) => {
+    try {
+      switch (target) {
+        case 'wiki': {
+          setWikiPrompt(template.prompt);
+          handleModeChange('wiki');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          break;
+        }
+        case 'textToImage': {
+          setTextToImagePrompt(template.prompt);
+          handleModeChange('textToImage');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          break;
+        }
+        case 'imageToImage': {
+          if (template.imageDataUrl) {
+            await handleNavigateToImageToImage(template.imageDataUrl);
+          } else {
+            setImageToImageImages([]);
+            setTextToImageImages([]);
+            setComicStripImages([]);
+            setImageToImageStartFile(null);
+            handleModeChange('imageToImage');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }
+          setImageToImagePrompt(template.prompt);
+          break;
+        }
+        case 'video': {
+          if (template.imageDataUrl) {
+            await handleNavigateToVideo(template.imageDataUrl, template.prompt);
+          } else {
+            setGeneratedVideoUrl(null);
+            setVideoStartFile(null);
+            setVideoPrompt(template.prompt);
+            setVideoCameraMovement('subtle');
+            handleModeChange('video');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }
+          break;
+        }
+        default: {
+          break;
+        }
+      }
+      setError(null);
+    } catch (err) {
+      console.error('Failed to apply prompt template:', err);
+      setError('应用提示词失败，请稍后重试。');
+    }
+  };
+
   const handleNavigateToImageToImage = async (sourceImageSrc: string) => {
     try {
         setImageToImageImages([]);
@@ -1287,9 +1386,10 @@ const handleComicPanelEditComplete = async (index: number, newImageSrc: string, 
 
   return (
     <div className="min-h-screen bg-slate-50 font-sans text-slate-800">
-      <Header 
+      <Header
         onApiKeyClick={isEnvApiKey ? undefined : () => setIsApiKeyModalOpen(true)} // 只有在非环境变量API Key的情况下才允许打开API Key模态框
         onImportExportClick={() => setIsImportExportModalOpen(true)}
+        onWebDAVClick={() => setShowWebDAVSettings(true)} // 新增云同步点击回调
         appMode={appMode}
         onModeChange={handleModeChange}
         isLoading={isLoading}
@@ -1454,6 +1554,15 @@ const handleComicPanelEditComplete = async (index: number, newImageSrc: string, 
         />
       )}
 
+      {appMode === 'promptManager' && (
+        <PromptManager
+          templates={promptTemplates}
+          onCreate={handlePromptTemplateCreate}
+          onDelete={handlePromptTemplateDelete}
+          onApply={handleApplyPromptTemplate}
+        />
+      )}
+
       <History 
         history={history}
         onSelect={handleSelectHistory}
@@ -1511,6 +1620,20 @@ const handleComicPanelEditComplete = async (index: number, newImageSrc: string, 
         onClose={() => setIsImportExportModalOpen(false)}
         onImportComplete={handleImportExportComplete}
       />
+
+      {/* WebDAV 云同步设置弹窗 */}
+      {showWebDAVSettings && (
+        <WebDAVSettings
+          onClose={() => setShowWebDAVSettings(false)}
+          onSyncComplete={async () => {
+            // 同步完成后重新加载数据
+            await loadHistoryData();
+          }}
+          historyRecords={history}
+          promptTemplates={promptTemplates}
+          tags={allTags}
+        />
+      )}
     </div>
   );
 };
