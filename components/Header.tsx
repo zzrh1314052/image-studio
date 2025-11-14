@@ -7,6 +7,7 @@ interface HeaderProps {
   onApiKeyClick: (() => void) | undefined; // 修改类型以允许undefined
   onImportExportClick: () => void;
   onWebDAVClick: () => void; // 新增云同步点击回调
+  onAPIConfigClick: () => void; // 新增API配置点击回调
   appMode: AppMode;
   onModeChange: (mode: AppMode) => void;
   isLoading: boolean;
@@ -33,7 +34,7 @@ const ModeButton: React.FC<{
   );
 };
 
-export const Header: React.FC<HeaderProps> = ({ onApiKeyClick, onImportExportClick, onWebDAVClick, appMode, onModeChange, isLoading }) => {
+export const Header: React.FC<HeaderProps> = ({ onApiKeyClick, onImportExportClick, onWebDAVClick, onAPIConfigClick, appMode, onModeChange, isLoading }) => {
   const titles = {
     wiki: { icon: '💡', text: '图解百科' },
     textToImage: { icon: '✨', text: '以文生图' },
@@ -89,6 +90,20 @@ export const Header: React.FC<HeaderProps> = ({ onApiKeyClick, onImportExportCli
     </button>
   );
 
+  // 新增API配置按钮
+  const APIConfigButton = () => (
+    <button
+      onClick={onAPIConfigClick}
+      className="p-2 rounded-full text-slate-600 hover:bg-slate-200 hover:text-slate-800 transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
+      aria-label="API配置"
+    >
+      <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+      </svg>
+    </button>
+  );
+
   const ModeSwitcher = () => (
     <div className="flex items-center bg-slate-200/80 p-1 rounded-full overflow-x-auto">
       <ModeButton label="图解百科" isActive={appMode === 'wiki'} onClick={() => onModeChange('wiki')} disabled={isLoading} />
@@ -113,6 +128,7 @@ export const Header: React.FC<HeaderProps> = ({ onApiKeyClick, onImportExportCli
             <ModeSwitcher />
           </div>
           <div className="flex-1 flex justify-end gap-2">
+            <APIConfigButton />
             <WebDAVButton />
             <ImportExportButton />
             {/* 只有在非环境变量API Key的情况下才显示API Key按钮 */}
@@ -127,6 +143,7 @@ export const Header: React.FC<HeaderProps> = ({ onApiKeyClick, onImportExportCli
           <div className="flex items-center justify-between">
             <Title />
             <div className="flex gap-1">
+              <APIConfigButton />
               <WebDAVButton />
               <ImportExportButton />
               {/* 只有在非环境变量API Key的情况下才显示API Key按钮 */}

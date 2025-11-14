@@ -22,6 +22,8 @@ import { PromptManager } from './components/PromptManager';
 import { ImportExportModal } from './components/ImportExportModal';
 // 新增 WebDAV 云同步组件
 import { WebDAVSettings } from './components/WebDAVSettings';
+// 新增 API配置组件
+import { APIConfigModal } from './components/APIConfigModal';
 import { ImageStyle, GeneratedImage, HistoryRecord, AppMode, CameraMovement, ImageModel, AspectRatio, InspirationStrength, ComicStripGenerationPhase, ComicStripPanelStatus, ComicStripTransitionStatus, ComicStripTransitionOption, PromptTemplate, PromptApplyTarget } from './types';
 import { generateIllustratedCards, generateTextToImage, generateComicStrip, generateVideoScriptsForComicStrip, generateVideo, getVideosOperation, generateVideoTransition } from './services/geminiService';
 import { addHistory, getAllHistory, clearHistory, removeHistoryItem, getTags, saveTags, findHistoryBySourceImage, getPromptTemplates, addPromptTemplate, removePromptTemplate } from './services/historyService';
@@ -57,6 +59,9 @@ const App: React.FC = () => {
 
   // 新增 WebDAV 云同步设置状态
   const [showWebDAVSettings, setShowWebDAVSettings] = useState<boolean>(false);
+
+  // 新增 API配置设置状态
+  const [showAPIConfig, setShowAPIConfig] = useState<boolean>(false);
 
   // State for Wiki mode
   const [wikiPrompt, setWikiPrompt] = useState<string>('');
@@ -1390,6 +1395,7 @@ const handleComicPanelEditComplete = async (index: number, newImageSrc: string, 
         onApiKeyClick={isEnvApiKey ? undefined : () => setIsApiKeyModalOpen(true)} // 只有在非环境变量API Key的情况下才允许打开API Key模态框
         onImportExportClick={() => setIsImportExportModalOpen(true)}
         onWebDAVClick={() => setShowWebDAVSettings(true)} // 新增云同步点击回调
+        onAPIConfigClick={() => setShowAPIConfig(true)} // 新增API配置点击回调
         appMode={appMode}
         onModeChange={handleModeChange}
         isLoading={isLoading}
@@ -1632,6 +1638,17 @@ const handleComicPanelEditComplete = async (index: number, newImageSrc: string, 
           historyRecords={history}
           promptTemplates={promptTemplates}
           tags={allTags}
+        />
+      )}
+
+      {/* API配置模态框 */}
+      {showAPIConfig && (
+        <APIConfigModal
+          onClose={() => setShowAPIConfig(false)}
+          onSaveComplete={() => {
+            // API配置保存成功
+            console.log('API配置已保存');
+          }}
         />
       )}
     </div>

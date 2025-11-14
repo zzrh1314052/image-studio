@@ -2,6 +2,8 @@
 
 import { GoogleGenAI, Modality, GenerateImagesConfig, Type } from "@google/genai";
 import { ImageStyle, CameraMovement, ImageModel, AspectRatio, InspirationStrength, GeneratedImage } from '../types';
+import { getActiveAPIConfig } from './apiConfigService';
+import { generateImageWithOpenAI, generateTextWithOpenAI, generateJSONWithOpenAI } from './openaiAdapter';
 
 const stylePrompts = {
   [ImageStyle.ILLUSTRATION]: "A modern flat illustration style. Use simple shapes, bold colors, and clean lines. Avoid gradients and complex textures. The characters and objects should be stylized and minimalist. Maintain consistency in this flat illustration style.",
@@ -71,7 +73,50 @@ export const generateIllustratedCards = async (prompt: string, style: ImageStyle
   if (!apiKey) {
     throw new Error("API Key is required to generate images.");
   }
-  const ai = new GoogleGenAI({ 
+
+  // 获取当前激活的API配置
+  const activeConfig = getActiveAPIConfig();
+
+  // 根据provider路由到相应的实现
+  if (activeConfig.enabled && activeConfig.provider === 'openai') {
+    // 使用OpenAI API生成图解百科
+    const stylePrompt = stylePrompts[style];
+    const fullPrompt = `
+      **Primary Goal:** Generate an educational infographic image to explain the concept of: "${prompt}".
+
+      **CRITICAL REQUIREMENTS:**
+      1.  **Aspect Ratio:** The image MUST be in a 16:9 widescreen aspect ratio.
+      2.  **Style:** Adhere strictly to the following style: ${stylePrompt}. Use a solid, simple background color to ensure the main content stands out.
+      3.  **Text:** All text must be in clear, concise, and readable English. No Chinese characters. Use text to label key elements and provide brief explanations.
+      4.  **Content:** Illustrate key aspects of the concept in a clear, visual manner.
+    `;
+
+    try {
+      // DALL-E 3每次只能生成1张,所以我们调用4次
+      const images: string[] = [];
+      for (let i = 0; i < 4; i++) {
+        const iterationPrompt = `${fullPrompt}\n\n**This is image ${i + 1} of 4**: Focus on aspect ${i + 1} of the concept.`;
+        const result = await generateImageWithOpenAI(
+          iterationPrompt,
+          activeConfig.baseUrl,
+          activeConfig.apiKey,
+          1,
+          '16:9',
+          'standard'
+        );
+        if (result && result.length > 0) {
+          images.push(...result);
+        }
+      }
+      if (images.length > 0) return images.slice(0, 4);
+      throw new Error("AI未能生成任何图片。请尝试更换您的问题或风格。");
+    } catch (error) {
+      throw handleApiError(error);
+    }
+  }
+
+  // 默认使用Gemini API
+  const ai = new GoogleGenAI({
     apiKey,
     httpOptions: {
       baseUrl: 'https://api.ai-wave.org/gemini'
@@ -377,6 +422,28 @@ export const generateTextToImage = async (prompt: string, negativePrompt: string
     if (!apiKey) {
       throw new Error("API Key is required to generate images.");
     }
+
+    // 获取当前激活的API配置
+    const activeConfig = getActiveAPIConfig();
+
+    // 根据provider路由到相应的实现
+    if (activeConfig.enabled && activeConfig.provider === 'openai') {
+      // 使用OpenAI API
+      try {
+        return await generateImageWithOpenAI(
+          prompt,
+          activeConfig.baseUrl,
+          activeConfig.apiKey,
+          numberOfImages,
+          aspectRatio,
+          'standard' // 可以改为'hd'以获得更高质量
+        );
+      } catch (error) {
+        throw handleApiError(error);
+      }
+    }
+
+    // 默认使用Gemini API
     const ai = new GoogleGenAI({
         apiKey,
         httpOptions: {

@@ -93,3 +93,9 @@ decodedString.txt
 extracted_stream.txt
 nul
 -*/
+
+# Claude Code 本地配置文件
+.claude/settings.local.json
+.claude/context-summary-*.md
+.claude/operations-log.md
+.claude/verification-report.md

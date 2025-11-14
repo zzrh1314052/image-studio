@@ -110,3 +110,40 @@ export interface WebDAVOperationResult {
   error?: string;
   data?: any;
 }
+
+// API Provider类型
+export type APIProviderType = 'gemini' | 'openai';
+
+// API配置接口
+export interface APIConfig {
+  provider: APIProviderType; // API提供商类型
+  baseUrl: string; // API基础URL
+  apiKey: string; // API密钥(加密存储)
+  enabled: boolean; // 是否启用
+  name: string; // 配置名称
+}
+
+// API测试结果
+export interface APITestResult {
+  success: boolean;
+  message?: string;
+  error?: string;
+  provider?: APIProviderType;
+}
+
+// 模型信息
+export interface ModelInfo {
+  id: string; // 模型ID
+  name?: string; // 模型名称
+  description?: string; // 模型描述
+  created?: number; // 创建时间
+  owned_by?: string; // 所有者
+  capabilities?: string[]; // 能力列表(如: text, image, video)
+}
+
+// 模型列表响应
+export interface ModelsListResult {
+  success: boolean;
+  models?: ModelInfo[];
+  error?: string;
+}
