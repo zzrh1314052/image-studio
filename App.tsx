@@ -24,8 +24,9 @@ import { ImportExportModal } from './components/ImportExportModal';
 import { WebDAVSettings } from './components/WebDAVSettings';
 // 新增 API配置组件
 import { APIConfigModal } from './components/APIConfigModal';
-import { ImageStyle, GeneratedImage, HistoryRecord, AppMode, CameraMovement, ImageModel, AspectRatio, InspirationStrength, ComicStripGenerationPhase, ComicStripPanelStatus, ComicStripTransitionStatus, ComicStripTransitionOption, PromptTemplate, PromptApplyTarget } from './types';
+import { ImageStyle, GeneratedImage, HistoryRecord, AppMode, CameraMovement, ImageModel, AspectRatio, InspirationStrength, ComicStripGenerationPhase, ComicStripPanelStatus, ComicStripTransitionStatus, ComicStripTransitionOption, PromptTemplate, PromptApplyTarget, APIConfig } from './types';
 import { generateIllustratedCards, generateTextToImage, generateComicStrip, generateVideoScriptsForComicStrip, generateVideo, getVideosOperation, generateVideoTransition } from './services/geminiService';
+import { getActiveAPIConfig } from './services/apiConfigService';
 import { addHistory, getAllHistory, clearHistory, removeHistoryItem, getTags, saveTags, findHistoryBySourceImage, getPromptTemplates, addPromptTemplate, removePromptTemplate } from './services/historyService';
 import { resizeImage, createThumbnail, base64ToFile, fileToBase64 } from './utils/imageUtils';
 import { stitchVideos } from './utils/videoUtils';
@@ -62,6 +63,7 @@ const App: React.FC = () => {
 
   // 新增 API配置设置状态
   const [showAPIConfig, setShowAPIConfig] = useState<boolean>(false);
+  const [activeAPIConfig, setActiveAPIConfig] = useState<APIConfig | null>(null);
 
   // State for Wiki mode
   const [wikiPrompt, setWikiPrompt] = useState<string>('');
@@ -137,6 +139,50 @@ const App: React.FC = () => {
       }
     }
   }, []);
+
+  useEffect(() => {
+    try {
+      setActiveAPIConfig(getActiveAPIConfig());
+    } catch (err) {
+      console.error('读取 API 配置失败', err);
+    }
+  }, []);
+
+  const DEFAULT_GEMINI_BASE_URL = 'https://yunwu.ai';
+  const configApiKey = activeAPIConfig?.apiKey?.trim() || null;
+  const storedApiKey = apiKey?.trim() || null;
+  const effectiveApiKey = configApiKey || storedApiKey;
+  const hasCustomApiConfig = !!activeAPIConfig && (
+    activeAPIConfig.provider !== 'gemini' ||
+    (!!activeAPIConfig.baseUrl && activeAPIConfig.baseUrl !== DEFAULT_GEMINI_BASE_URL) ||
+    !!configApiKey
+  );
+  const allowInlineApiKeyEdit = !isEnvApiKey && !hasCustomApiConfig;
+
+  const refreshActiveAPIConfig = () => {
+    try {
+      setActiveAPIConfig(getActiveAPIConfig());
+    } catch (err) {
+      console.error('刷新 API 配置失败', err);
+    }
+  };
+
+  const openApiKeyManagement = () => {
+    if (hasCustomApiConfig) {
+      setShowAPIConfig(true);
+    } else if (!isEnvApiKey) {
+      setIsApiKeyModalOpen(true);
+    }
+  };
+
+  const requireApiKey = (): string | null => {
+    if (!effectiveApiKey) {
+      setError('请先设置您的 Gemini API Key。');
+      openApiKeyManagement();
+      return null;
+    }
+    return effectiveApiKey;
+  };
   
   useEffect(() => {
     getAllHistory().then(records => {
@@ -161,9 +207,8 @@ const App: React.FC = () => {
 
 
   const handleGenerateWiki = async () => {
-    if (!apiKey) {
-      setError('请先设置您的 Gemini API Key。');
-      setIsApiKeyModalOpen(true);
+    const requiredApiKey = requireApiKey();
+    if (!requiredApiKey) {
       return;
     }
 
@@ -172,7 +217,7 @@ const App: React.FC = () => {
     setPreviewImageIndex(null);
 
     try {
-      const imageUrls = await generateIllustratedCards(wikiPrompt, activeStyle, wikiModel, apiKey);
+      const imageUrls = await generateIllustratedCards(wikiPrompt, activeStyle, wikiModel, requiredApiKey);
 
       const resizedImageUrls = await Promise.all(
           imageUrls.map(src => resizeImage(src))
@@ -230,9 +275,8 @@ const App: React.FC = () => {
   };
   
   const handleGenerateComicStrip = async () => {
-    if (!apiKey) {
-        setError('请先设置您的 Gemini API Key。');
-        setIsApiKeyModalOpen(true);
+    const requiredApiKey = requireApiKey();
+    if (!requiredApiKey) {
         return;
     }
     setIsLoading(true);
@@ -244,7 +288,7 @@ const App: React.FC = () => {
     setComicStripVideoGenerationPhase('idle');
 
     try {
-        const { imageUrls, panelPrompts } = await generateComicStrip(comicStripStory, comicStripStyle, apiKey, comicStripNumImages);
+        const { imageUrls, panelPrompts } = await generateComicStrip(comicStripStory, comicStripStyle, requiredApiKey, comicStripNumImages);
         const resizedImageUrls = await Promise.all(imageUrls.map(src => resizeImage(src, 800)));
         const imagesWithIds: GeneratedImage[] = resizedImageUrls.map((src, index) => ({
             id: `${Date.now()}-${index}`,
@@ -280,9 +324,8 @@ const App: React.FC = () => {
   };
 
   const handleGenerateComicToVideoScripts = async () => {
-    if (!apiKey) {
-      setError('请先设置您的 Gemini API Key。');
-      setIsApiKeyModalOpen(true);
+    const requiredApiKey = requireApiKey();
+    if (!requiredApiKey) {
       return;
     }
     if (comicStripImages.length === 0) {
@@ -293,7 +336,7 @@ const App: React.FC = () => {
     setError(null);
 
     try {
-      const scripts = await generateVideoScriptsForComicStrip(comicStripStory, comicStripImages, apiKey);
+      const scripts = await generateVideoScriptsForComicStrip(comicStripStory, comicStripImages, requiredApiKey);
       setComicStripVideoScripts(scripts);
       setComicStripVideoGenerationPhase('editing');
     } catch (err) {
@@ -304,7 +347,8 @@ const App: React.FC = () => {
   };
 
   const handleStartComicToVideoGeneration = async () => {
-    if (!apiKey || comicStripImages.length === 0 || comicStripVideoScripts.length === 0) {
+    const requiredApiKey = requireApiKey();
+    if (!requiredApiKey || comicStripImages.length === 0 || comicStripVideoScripts.length === 0) {
         setError('无法开始生成视频，缺少必要信息。');
         return;
     }
@@ -312,16 +356,17 @@ const App: React.FC = () => {
     setIsLoading(true);
     
     if (comicStripUseSmartTransitions) {
-        await handleGenerateComicToVideoWithTransitions();
+        await handleGenerateComicToVideoWithTransitions(requiredApiKey);
     } else {
-        await handleGenerateComicToVideoSimple();
+        await handleGenerateComicToVideoSimple(requiredApiKey);
     }
     
     setIsLoading(false);
   };
 
-  const handleGenerateComicToVideoSimple = async () => {
-    if (!apiKey) return;
+  const handleGenerateComicToVideoSimple = async (resolvedApiKey?: string | null) => {
+    const requiredApiKey = resolvedApiKey || requireApiKey();
+    if (!requiredApiKey) return;
     try {
         setComicStripVideoGenerationPhase('generating_panels');
         setError(null);
@@ -350,16 +395,16 @@ const App: React.FC = () => {
 
                 try {
                     const file = await base64ToFile(image.src, `comic-panel-${originalIndex}.png`);
-                    let operation = await generateVideo(script, file, '16:9', 'subtle', apiKey);
+                    let operation = await generateVideo(script, file, '16:9', 'subtle', requiredApiKey);
 
                     while (!operation.done) {
                         await new Promise(resolve => setTimeout(resolve, 5000));
-                        operation = await getVideosOperation(operation, apiKey);
+                        operation = await getVideosOperation(operation, requiredApiKey);
                     }
 
                     const downloadLink = operation.response?.generatedVideos?.[0]?.video?.uri;
                     if (downloadLink) {
-                        const finalUrl = `${downloadLink}&key=${apiKey}`;
+                        const finalUrl = `${downloadLink}&key=${requiredApiKey}`;
                         allGeneratedUrls[originalIndex] = finalUrl;
                         setComicStripVideoUrls(prev => { const newUrls = [...prev]; newUrls[originalIndex] = finalUrl; return newUrls; });
                     } else {
@@ -401,8 +446,9 @@ const App: React.FC = () => {
     }
   };
 
-  const handleGenerateComicToVideoWithTransitions = async () => {
-    if (!apiKey) return;
+  const handleGenerateComicToVideoWithTransitions = async (resolvedApiKey?: string | null) => {
+    const requiredApiKey = resolvedApiKey || requireApiKey();
+    if (!requiredApiKey) return;
     try {
         setError(null);
         // Step 1: Setup
@@ -430,14 +476,14 @@ const App: React.FC = () => {
                 }
                 try {
                     const file = await base64ToFile(image.src, `comic-panel-${originalIndex}.png`);
-                    let operation = await generateVideo(script, file, '16:9', 'subtle', apiKey);
+                    let operation = await generateVideo(script, file, '16:9', 'subtle', requiredApiKey);
                     while (!operation.done) {
                         await new Promise(resolve => setTimeout(resolve, 5000));
-                        operation = await getVideosOperation(operation, apiKey);
+                        operation = await getVideosOperation(operation, requiredApiKey);
                     }
                     const downloadLink = operation.response?.generatedVideos?.[0]?.video?.uri;
                     if (downloadLink) {
-                        const finalUrl = `${downloadLink}&key=${apiKey}`;
+                        const finalUrl = `${downloadLink}&key=${requiredApiKey}`;
                         allGeneratedPanelUrls[originalIndex] = finalUrl;
                         setComicStripVideoUrls(prev => { const newUrls = [...prev]; newUrls[originalIndex] = finalUrl; return newUrls; });
                     } else {
@@ -472,16 +518,16 @@ const App: React.FC = () => {
                              return; // Skip if next script is empty
                         }
 
-                        let operation = await generateVideoTransition(startImage, nextSceneScript, comicStripStory, comicStripStyle, apiKey);
+                        let operation = await generateVideoTransition(startImage, nextSceneScript, comicStripStory, comicStripStyle, requiredApiKey);
                         
                         while (!operation.done) {
                             await new Promise(resolve => setTimeout(resolve, 5000));
-                            operation = await getVideosOperation(operation, apiKey);
+                            operation = await getVideosOperation(operation, requiredApiKey);
                         }
 
                         const downloadLink = operation.response?.generatedVideos?.[0]?.video?.uri;
                         if (downloadLink) {
-                            const finalUrl = `${downloadLink}&key=${apiKey}`;
+                            const finalUrl = `${downloadLink}&key=${requiredApiKey}`;
                             allGeneratedTransitionUrls[index] = finalUrl;
                             setComicStripTransitionUrls(prev => { const newUrls = [...prev]; newUrls[index] = finalUrl; return newUrls; });
                         } else {
@@ -529,7 +575,8 @@ const App: React.FC = () => {
 
 
 const handleRegenerateSinglePanel = async (index: number) => {
-    if (!apiKey || !comicStripImages[index] || !comicStripVideoScripts[index]) {
+    const requiredApiKey = requireApiKey();
+    if (!requiredApiKey || !comicStripImages[index] || !comicStripVideoScripts[index]) {
         setError('无法重新生成，缺少必要信息。');
         return;
     }
@@ -552,16 +599,16 @@ const handleRegenerateSinglePanel = async (index: number) => {
         const image = comicStripImages[index];
         const script = comicStripVideoScripts[index];
         const file = await base64ToFile(image.src, `comic-panel-${index}.png`);
-        let operation = await generateVideo(script, file, '16:9', 'subtle', apiKey);
+        let operation = await generateVideo(script, file, '16:9', 'subtle', requiredApiKey);
 
         while (!operation.done) {
             await new Promise(resolve => setTimeout(resolve, 5000));
-            operation = await getVideosOperation(operation, apiKey);
+            operation = await getVideosOperation(operation, requiredApiKey);
         }
         
         const downloadLink = operation.response?.generatedVideos?.[0]?.video?.uri;
         if (downloadLink) {
-            const finalUrl = `${downloadLink}&key=${apiKey}`;
+            const finalUrl = `${downloadLink}&key=${requiredApiKey}`;
             setComicStripVideoUrls(prev => {
                 const newUrls = [...prev];
                 newUrls[index] = finalUrl;
@@ -612,11 +659,6 @@ const handleOpenComicPanelEditor = (index: number) => {
 };
 
 const handleComicPanelEditComplete = async (index: number, newImageSrc: string, newPrompt: string) => {
-    if (!apiKey) {
-        setError('请先设置您的 Gemini API Key。');
-        return;
-    }
-    
     // Optimistically close modal
     setEditingComicPanel(null);
 
@@ -709,9 +751,8 @@ const handleComicPanelEditComplete = async (index: number, newImageSrc: string, 
   };
 
   const handleGenerateTextToImage = async () => {
-    if (!apiKey) {
-      setError('请先设置您的 Gemini API Key。');
-      setIsApiKeyModalOpen(true);
+    const requiredApiKey = requireApiKey();
+    if (!requiredApiKey) {
       return;
     }
     setIsLoading(true);
@@ -720,7 +761,7 @@ const handleComicPanelEditComplete = async (index: number, newImageSrc: string, 
 
     try {
         const finalPrompt = buildStructuredPrompt(textToImagePrompt, textToImageKeywords);
-        const imageUrls = await generateTextToImage(finalPrompt, textToImageNegativePrompt, apiKey, textToImageNumImages, textToImageAspectRatio);
+        const imageUrls = await generateTextToImage(finalPrompt, textToImageNegativePrompt, requiredApiKey, textToImageNumImages, textToImageAspectRatio);
         const resizedImageUrls = await Promise.all(imageUrls.map(src => resizeImage(src, 800)));
         const imagesWithIds: GeneratedImage[] = resizedImageUrls.map((src, index) => ({
             id: `${Date.now()}-${index}`,
@@ -1392,7 +1433,7 @@ const handleComicPanelEditComplete = async (index: number, newImageSrc: string, 
   return (
     <div className="min-h-screen bg-slate-50 font-sans text-slate-800">
       <Header
-        onApiKeyClick={isEnvApiKey ? undefined : () => setIsApiKeyModalOpen(true)} // 只有在非环境变量API Key的情况下才允许打开API Key模态框
+        onApiKeyClick={allowInlineApiKeyEdit ? () => setIsApiKeyModalOpen(true) : undefined} // 仅在手动模式下允许打开API Key模态框
         onImportExportClick={() => setIsImportExportModalOpen(true)}
         onWebDAVClick={() => setShowWebDAVSettings(true)} // 新增云同步点击回调
         onAPIConfigClick={() => setShowAPIConfig(true)} // 新增API配置点击回调
@@ -1482,8 +1523,8 @@ const handleComicPanelEditComplete = async (index: number, newImageSrc: string, 
 
       {appMode === 'textToImage' && (
         <TextToImage
-            apiKey={apiKey}
-            onApiKeyNeeded={() => setIsApiKeyModalOpen(true)}
+            apiKey={effectiveApiKey}
+            onApiKeyNeeded={openApiKeyManagement}
             onGenerate={handleGenerateTextToImage}
             prompt={textToImagePrompt}
             onPromptChange={handleTextToImagePromptChange}
@@ -1504,8 +1545,8 @@ const handleComicPanelEditComplete = async (index: number, newImageSrc: string, 
 
       {appMode === 'imageToImage' && (
         <ImageToImage
-            apiKey={apiKey}
-            onApiKeyNeeded={() => setIsApiKeyModalOpen(true)}
+            apiKey={effectiveApiKey}
+            onApiKeyNeeded={openApiKeyManagement}
             onGenerationStart={handleCreativeGenerationStart}
             onGenerationEnd={handleCreativeGenerationEnd}
             onResult={handleImageToImageResult}
@@ -1529,8 +1570,8 @@ const handleComicPanelEditComplete = async (index: number, newImageSrc: string, 
 
       {appMode === 'infiniteCanvas' && (
         <InfiniteCanvas
-            apiKey={apiKey}
-            onApiKeyNeeded={() => setIsApiKeyModalOpen(true)}
+            apiKey={effectiveApiKey}
+            onApiKeyNeeded={openApiKeyManagement}
             onResult={handleInfiniteCanvasResult}
             initialPrompt={infiniteCanvasPrompt}
             onPromptChange={handleInfiniteCanvasPromptChange}
@@ -1544,8 +1585,8 @@ const handleComicPanelEditComplete = async (index: number, newImageSrc: string, 
 
       {appMode === 'video' && (
         <ImageToVideo
-            apiKey={apiKey}
-            onApiKeyNeeded={() => setIsApiKeyModalOpen(true)}
+            apiKey={effectiveApiKey}
+            onApiKeyNeeded={openApiKeyManagement}
             onResult={handleVideoResult}
             initialPrompt={videoPrompt}
             onPromptChange={handleVideoPromptChange}
@@ -1602,9 +1643,9 @@ const handleComicPanelEditComplete = async (index: number, newImageSrc: string, 
         isOpen={!!editingComicPanel}
         onClose={() => setEditingComicPanel(null)}
         panelData={editingComicPanel}
-        apiKey={apiKey}
+        apiKey={effectiveApiKey}
         onComplete={handleComicPanelEditComplete}
-        onApiKeyNeeded={() => setIsApiKeyModalOpen(true)}
+        onApiKeyNeeded={openApiKeyManagement}
       />
 
       {taggingItem && (
@@ -1646,8 +1687,9 @@ const handleComicPanelEditComplete = async (index: number, newImageSrc: string, 
         <APIConfigModal
           onClose={() => setShowAPIConfig(false)}
           onSaveComplete={() => {
-            // API配置保存成功
-            console.log('API配置已保存');
+            refreshActiveAPIConfig();
+            setShowAPIConfig(false);
+            setError(null);
           }}
         />
       )}

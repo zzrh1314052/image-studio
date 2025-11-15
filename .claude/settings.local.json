@@ -23,7 +23,15 @@
       "Bash(git reset:*)",
       "Bash(git commit:*)",
       "Bash(git config:*)",
-      "mcp__codex__code_generate"
+      "mcp__codex__code_generate",
+      "Bash(tree:*)",
+      "Read(//e/**)",
+      "WebFetch(domain:ai.google.dev)",
+      "WebFetch(domain:yunwu.apifox.cn)",
+      "Bash(node test-api-connection.js:*)",
+      "Bash(node get-all-models.js:*)",
+      "Bash(node test-headers.js:*)",
+      "Bash(node test-openai-format.js:*)"
     ],
     "deny": [],
     "ask": []

@@ -14,8 +14,8 @@ export enum ImageStyle {
 }
 
 export enum ImageModel {
-  IMAGEN = 'gemini-2.5-flash-image-preview', // 已从 imagen-4.0 迁移到 2.5 flash-image
-  NANO_BANANA = 'gemini-2.5-flash-image-preview',
+  IMAGEN = 'gemini-2.5-flash-image', // 图像生成统一模型
+  NANO_BANANA = 'gemini-2.5-flash-image',
 }
 
 export enum VideoModel {
@@ -121,6 +121,8 @@ export interface APIConfig {
   apiKey: string; // API密钥(加密存储)
   enabled: boolean; // 是否启用
   name: string; // 配置名称
+  imageModel?: string; // 自定义图像模型
+  textModel?: string; // 自定义文本/推理模型
 }
 
 // API测试结果

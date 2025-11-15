@@ -41,6 +41,7 @@ export const APIConfigModal: React.FC<APIConfigModalProps> = ({ onClose, onSaveC
   const [isLoadingModels, setIsLoadingModels] = useState(false);
   const [modelsResult, setModelsResult] = useState<ModelsListResult | null>(null);
   const [showModels, setShowModels] = useState(false);
+  const [modelSelectionMessage, setModelSelectionMessage] = useState<string | null>(null);
 
   // 处理输入变化
   const handleInputChange = (field: keyof APIConfig, value: string | boolean | APIProviderType) => {
@@ -58,6 +59,16 @@ export const APIConfigModal: React.FC<APIConfigModalProps> = ({ onClose, onSaveC
     });
     setTestResult(null);
     setModelsResult(null); // 清除模型列表
+    setModelSelectionMessage(null);
+  };
+
+  const handleModelSelect = (modelId: string, type: 'image' | 'text') => {
+    setConfig(prev => ({
+      ...prev,
+      imageModel: type === 'image' ? modelId : prev.imageModel,
+      textModel: type === 'text' ? modelId : prev.textModel,
+    }));
+    setModelSelectionMessage(`已将 ${modelId} 设为${type === 'image' ? '图像' : '文本'}模型`);
   };
 
   // 测试连接
@@ -114,6 +125,7 @@ export const APIConfigModal: React.FC<APIConfigModalProps> = ({ onClose, onSaveC
       setConfig(getDefaultConfig('gemini'));
       setTestResult(null);
       alert('配置已清除');
+      onSaveComplete?.();
     }
   };
 
@@ -143,6 +155,41 @@ export const APIConfigModal: React.FC<APIConfigModalProps> = ({ onClose, onSaveC
               </svg>
             </button>
           </div>
+
+          {config.provider === 'openai' && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  图像模型 ID
+                </label>
+                <input
+                  type="text"
+                  value={config.imageModel || ''}
+                  onChange={(e) => handleInputChange('imageModel', e.target.value)}
+                  placeholder="dall-e-3"
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                />
+                <p className="mt-1 text-xs text-gray-500">
+                  发送到 `/images/generations` 时使用的模型 ID，例如 DuckCoding 需填写 `gemini-2.5-flash-image`
+                </p>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  文本/脚本模型 ID
+                </label>
+                <input
+                  type="text"
+                  value={config.textModel || ''}
+                  onChange={(e) => handleInputChange('textModel', e.target.value)}
+                  placeholder="gpt-4o"
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                />
+                <p className="mt-1 text-xs text-gray-500">
+                  用于脚本/提示词生成的聊天模型 ID（可根据中转站提供的名称填写）
+                </p>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* 内容区域 */}
@@ -194,12 +241,24 @@ export const APIConfigModal: React.FC<APIConfigModalProps> = ({ onClose, onSaveC
                   </div>
                   <div className="text-left">
                     <div className="font-semibold text-gray-900">OpenAI</div>
-                    <div className="text-xs text-gray-500">自定义中转</div>
+                    <div className="text-xs text-gray-500">OpenAI 官方或兼容接口</div>
                   </div>
                 </div>
               </button>
             </div>
           </div>
+
+          {(config.imageModel || config.textModel) && (
+            <div className="bg-gray-50 border border-gray-200 rounded-lg px-4 py-3 space-y-1">
+              <div className="text-xs text-gray-500">当前模型选择</div>
+              <div className="text-sm text-gray-800">
+                图像模型: <span className="font-semibold">{config.imageModel || '未设置'}</span>
+              </div>
+              <div className="text-sm text-gray-800">
+                文本/脚本模型: <span className="font-semibold">{config.textModel || '未设置'}</span>
+              </div>
+            </div>
+          )}
 
           {/* 配置名称 */}
           <div>
@@ -224,13 +283,13 @@ export const APIConfigModal: React.FC<APIConfigModalProps> = ({ onClose, onSaveC
               type="url"
               value={config.baseUrl}
               onChange={(e) => handleInputChange('baseUrl', e.target.value)}
-              placeholder={config.provider === 'openai' ? 'https://api.openai.com/v1' : 'https://api.ai-wave.org/gemini'}
+              placeholder={config.provider === 'openai' ? 'https://api.openai.com/v1' : 'https://yunwu.ai'}
               className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent"
             />
             <p className="mt-1 text-xs text-gray-500">
               {config.provider === 'openai'
-                ? '您的OpenAI API中转站地址(如 https://duckcoding.com/v1)'
-                : 'Gemini API地址'}
+                ? 'OpenAI 兼容接口地址 (例如 https://api.openai.com/v1)'
+                : 'Gemini API 地址 (例如 https://yunwu.ai)'}
             </p>
           </div>
 
@@ -359,8 +418,37 @@ export const APIConfigModal: React.FC<APIConfigModalProps> = ({ onClose, onSaveC
                               ))}
                             </div>
                           )}
+                          <div className="flex flex-wrap gap-2 mt-2">
+                            <button
+                              type="button"
+                              onClick={() => handleModelSelect(model.id, 'image')}
+                              className={`text-xs px-3 py-1 rounded border ${
+                                config.imageModel === model.id
+                                  ? 'bg-purple-600 text-white border-purple-600'
+                                  : 'border-purple-200 text-purple-700 hover:bg-purple-50'
+                              }`}
+                            >
+                              设为图像模型
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleModelSelect(model.id, 'text')}
+                              className={`text-xs px-3 py-1 rounded border ${
+                                config.textModel === model.id
+                                  ? 'bg-indigo-600 text-white border-indigo-600'
+                                  : 'border-indigo-200 text-indigo-700 hover:bg-indigo-50'
+                              }`}
+                            >
+                              设为文本模型
+                            </button>
+                          </div>
                         </div>
                       ))}
+                    </div>
+                  )}
+                  {modelSelectionMessage && (
+                    <div className="mt-3 text-sm text-blue-800 bg-blue-100 border border-blue-200 rounded px-3 py-2">
+                      {modelSelectionMessage}
                     </div>
                   )}
                 </div>

@@ -107,12 +107,13 @@ export async function generateImageWithOpenAI(
   apiKey: string,
   numberOfImages: number = 1,
   aspectRatio: AspectRatio = '1:1',
-  quality: 'standard' | 'hd' = 'standard'
+  quality: 'standard' | 'hd' = 'standard',
+  model: string = 'dall-e-3'
 ): Promise<string[]> {
   const size = aspectRatioToSize(aspectRatio);
 
   const requestBody: OpenAIImageGenerationRequest = {
-    model: 'dall-e-3',
+    model,
     prompt,
     n: Math.min(numberOfImages, 1), // DALL-E 3 每次只能生成1张
     size,

@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>直接API测试 - 验证CORS修复</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 900px;
+            margin: 50px auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .test-section {
+            background: white;
+            padding: 20px;
+            margin: 20px 0;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        button {
+            background: #4CAF50;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 4px;
+            cursor: pointer;
+            margin: 10px 5px;
+            font-size: 16px;
+        }
+        button:hover {
+            background: #45a049;
+        }
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+        .result {
+            margin-top: 15px;
+            padding: 15px;
+            border-radius: 4px;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            font-family: monospace;
+            font-size: 14px;
+        }
+        .success {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        .error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+        .loading {
+            background: #fff3cd;
+            color: #856404;
+            border: 1px solid #ffeaa7;
+        }
+        .info {
+            background: #d1ecf1;
+            color: #0c5460;
+            border: 1px solid #bee5eb;
+        }
+        h1 {
+            color: #333;
+        }
+        h2 {
+            color: #666;
+            font-size: 18px;
+        }
+        code {
+            background: #f4f4f4;
+            padding: 2px 6px;
+            border-radius: 3px;
+        }
+        img {
+            max-width: 100%;
+            margin-top: 15px;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+        }
+        .network-tip {
+            background: #e7f3ff;
+            border-left: 4px solid #2196F3;
+            padding: 15px;
+            margin: 15px 0;
+        }
+    </style>
+</head>
+<body>
+    <h1>🧪 直接API测试 - 验证CORS修复</h1>
+
+    <div class="network-tip">
+        <strong>💡 如何检查网络请求:</strong>
+        <ol>
+            <li>按 F12 打开浏览器开发者工具</li>
+            <li>切换到 "Network" (网络) 标签</li>
+            <li>点击下面的测试按钮</li>
+            <li>查看请求的URL,应该包含 <code>?key=sk-HOR...</code></li>
+            <li>查看请求头,不应该有 <code>x-goog-api-key</code></li>
+        </ol>
+    </div>
+
+    <div class="test-section">
+        <h2>测试1: 使用自定义fetch的方法 (推荐方案)</h2>
+        <p>这个方法使用自定义fetch函数,在URL后面添加 <code>?key=xxx</code> 参数。</p>
+        <button onclick="testCustomFetch()">运行测试</button>
+        <div id="result-custom" class="result" style="display:none;"></div>
+        <div id="image-custom"></div>
+    </div>
+
+    <div class="test-section">
+        <h2>测试2: 纯fetch验证 (基础验证)</h2>
+        <p>直接使用fetch验证URL参数认证是否有效。</p>
+        <button onclick="testPureFetch()">运行测试</button>
+        <div id="result-pure" class="result" style="display:none;"></div>
+    </div>
+
+    <div class="test-section">
+        <h2>测试3: 图像生成完整测试</h2>
+        <p>完整的图像生成流程测试。</p>
+        <button onclick="testImageGeneration()">运行测试</button>
+        <div id="result-image" class="result" style="display:none;"></div>
+        <div id="image-result"></div>
+    </div>
+
+    <script>
+        const API_KEY = 'sk-HORXfT0TH4wyjQyJ3e1aeANhiaeU0zXf9znb983iQUMp6FlP';
+        const BASE_URL = 'https://yunwu.ai';
+
+        function showResult(elementId, message, type = 'info') {
+            const element = document.getElementById(elementId);
+            element.style.display = 'block';
+            element.className = 'result ' + type;
+            element.textContent = message;
+        }
+
+        // 测试1: 自定义fetch方法
+        async function testCustomFetch() {
+            const resultId = 'result-custom';
+            const imageId = 'image-custom';
+            document.getElementById(imageId).innerHTML = '';
+            showResult(resultId, '⏳ 测试中...', 'loading');
+
+            // 模拟我们的自定义fetch函数
+            const customFetch = async (url, init) => {
+                const urlWithKey = url.includes('?')
+                    ? `${url}&key=${API_KEY}`
+                    : `${url}?key=${API_KEY}`;
+
+                const headers = new Headers(init?.headers);
+                headers.delete('x-goog-api-key');
+
+                console.log('🔍 请求URL:', urlWithKey);
+                console.log('🔍 请求Headers:', Array.from(headers.entries()));
+
+                return fetch(urlWithKey, { ...init, headers });
+            };
+
+            try {
+                const url = `${BASE_URL}/v1beta/models/gemini-2.5-flash:generateContent`;
+                const response = await customFetch(url, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        contents: [{
+                            parts: [{ text: '用中文说 hello' }]
+                        }]
+                    })
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    const text = data.candidates?.[0]?.content?.parts?.[0]?.text || 'No response';
+                    showResult(resultId, `✅ 成功!\n\n请求URL: ${url}?key=sk-HOR...\n\nAPI响应:\n${text}`, 'success');
+                } else {
+                    const error = await response.text();
+                    showResult(resultId, `❌ 失败 (${response.status}):\n${error.substring(0, 500)}`, 'error');
+                }
+            } catch (error) {
+                showResult(resultId, `❌ 错误: ${error.message}`, 'error');
+            }
+        }
+
+        // 测试2: 纯fetch验证
+        async function testPureFetch() {
+            const resultId = 'result-pure';
+            showResult(resultId, '⏳ 测试中...', 'loading');
+
+            try {
+                const url = `${BASE_URL}/v1beta/models/gemini-2.5-flash:generateContent?key=${API_KEY}`;
+                const response = await fetch(url, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        contents: [{
+                            parts: [{ text: 'Say hello in Chinese' }]
+                        }]
+                    })
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    const text = data.candidates?.[0]?.content?.parts?.[0]?.text || 'No response';
+                    showResult(resultId, `✅ 成功!\n\n这证明URL参数认证是有效的!\n\nAPI响应:\n${text}`, 'success');
+                } else {
+                    const error = await response.text();
+                    showResult(resultId, `❌ 失败 (${response.status}):\n${error.substring(0, 500)}`, 'error');
+                }
+            } catch (error) {
+                showResult(resultId, `❌ 错误: ${error.message}`, 'error');
+            }
+        }
+
+        // 测试3: 图像生成
+        async function testImageGeneration() {
+            const resultId = 'result-image';
+            const imageContainer = document.getElementById('image-result');
+            imageContainer.innerHTML = '';
+            showResult(resultId, '⏳ 正在生成图像,请稍候(15-30秒)...', 'loading');
+
+            const customFetch = async (url, init) => {
+                const urlWithKey = url.includes('?')
+                    ? `${url}&key=${API_KEY}`
+                    : `${url}?key=${API_KEY}`;
+
+                const headers = new Headers(init?.headers);
+                headers.delete('x-goog-api-key');
+
+                return fetch(urlWithKey, { ...init, headers });
+            };
+
+            try {
+                const url = `${BASE_URL}/v1beta/models/gemini-2.5-flash-image:generateContent`;
+                const response = await customFetch(url, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        contents: [{
+                            parts: [{ text: 'A cute cartoon cat wearing a wizard hat' }]
+                        }],
+                        config: {
+                            responseModalities: ['IMAGE', 'TEXT']
+                        }
+                    })
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    const parts = data.candidates?.[0]?.content?.parts || [];
+
+                    let imageCount = 0;
+                    for (const part of parts) {
+                        if (part.inlineData && part.inlineData.data) {
+                            imageCount++;
+                            const img = document.createElement('img');
+                            img.src = `data:${part.inlineData.mimeType};base64,${part.inlineData.data}`;
+                            imageContainer.appendChild(img);
+                        }
+                    }
+
+                    if (imageCount > 0) {
+                        showResult(resultId, `✅ 成功生成 ${imageCount} 张图像!\n\n🎉 CORS问题已完全修复!\n自定义fetch方法工作正常!`, 'success');
+                    } else {
+                        showResult(resultId, '⚠️ API调用成功,但未返回图像数据', 'error');
+                    }
+                } else {
+                    const error = await response.text();
+                    showResult(resultId, `❌ 失败 (${response.status}):\n${error.substring(0, 500)}`, 'error');
+                }
+            } catch (error) {
+                showResult(resultId, `❌ 错误: ${error.message}`, 'error');
+            }
+        }
+    </script>
+</body>
+</html>

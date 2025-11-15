@@ -1,9 +1,63 @@
 // services/geminiService.ts
 
 import { GoogleGenAI, Modality, GenerateImagesConfig, Type } from "@google/genai";
-import { ImageStyle, CameraMovement, ImageModel, AspectRatio, InspirationStrength, GeneratedImage } from '../types';
+import { ImageStyle, CameraMovement, ImageModel, AspectRatio, InspirationStrength, GeneratedImage, APIConfig } from '../types';
 import { getActiveAPIConfig } from './apiConfigService';
 import { generateImageWithOpenAI, generateTextWithOpenAI, generateJSONWithOpenAI } from './openaiAdapter';
+
+const DEFAULT_GEMINI_BASE_URL = 'https://yunwu.ai';
+
+/**
+ * 解析当前的API上下文,优先使用配置面板保存的密钥
+ */
+const resolveApiContext = (providedKey: string | null | undefined, errorMessage: string) => {
+  const activeConfig = getActiveAPIConfig();
+  const configKey = activeConfig.apiKey?.trim();
+  const fallbackKey = providedKey?.trim();
+  const apiKey = configKey || fallbackKey;
+
+  if (!apiKey) {
+    throw new Error(errorMessage);
+  }
+
+  return {
+    apiKey,
+    activeConfig,
+  };
+};
+
+/**
+ * 统一解算Gemini的基础URL
+ */
+const resolveGeminiBaseUrl = (config: APIConfig): string => {
+  return config.baseUrl?.trim() || DEFAULT_GEMINI_BASE_URL;
+};
+
+/**
+ * 创建浏览器兼容的 GoogleGenAI 实例
+ * 通过自定义fetch函数,使用URL查询参数传递API Key,避免浏览器CORS限制
+ */
+const createBrowserCompatibleAI = (apiKey: string, baseUrl: string): GoogleGenAI => {
+  return new GoogleGenAI({
+    apiKey: apiKey,
+    httpOptions: {
+      baseUrl,
+      fetch: async (url: string, init?: RequestInit) => {
+        const headers = new Headers(init?.headers || {});
+        headers.delete('x-goog-api-key');
+
+        const urlWithKey = url.includes('?')
+          ? `${url}&key=${apiKey}`
+          : `${url}?key=${apiKey}`;
+
+        return fetch(urlWithKey, {
+          ...init,
+          headers
+        });
+      }
+    }
+  });
+};
 
 const stylePrompts = {
   [ImageStyle.ILLUSTRATION]: "A modern flat illustration style. Use simple shapes, bold colors, and clean lines. Avoid gradients and complex textures. The characters and objects should be stylized and minimalist. Maintain consistency in this flat illustration style.",
@@ -70,12 +124,10 @@ const base64ToGenerativePart = (base64Data: string): {inlineData: {data: string,
 };
 
 export const generateIllustratedCards = async (prompt: string, style: ImageStyle, model: ImageModel, apiKey: string): Promise<string[]> => {
-  if (!apiKey) {
-    throw new Error("API Key is required to generate images.");
-  }
-
-  // 获取当前激活的API配置
-  const activeConfig = getActiveAPIConfig();
+  const { apiKey: resolvedApiKey, activeConfig } = resolveApiContext(
+    apiKey,
+    "请先设置可用的 API Key,再尝试生成图解百科。"
+  );
 
   // 根据provider路由到相应的实现
   if (activeConfig.enabled && activeConfig.provider === 'openai') {
@@ -91,6 +143,8 @@ export const generateIllustratedCards = async (prompt: string, style: ImageStyle
       4.  **Content:** Illustrate key aspects of the concept in a clear, visual manner.
     `;
 
+    const openAIImageModel = (activeConfig.imageModel && activeConfig.imageModel.trim()) || 'dall-e-3';
+
     try {
       // DALL-E 3每次只能生成1张,所以我们调用4次
       const images: string[] = [];
@@ -99,10 +153,11 @@ export const generateIllustratedCards = async (prompt: string, style: ImageStyle
         const result = await generateImageWithOpenAI(
           iterationPrompt,
           activeConfig.baseUrl,
-          activeConfig.apiKey,
+          resolvedApiKey,
           1,
           '16:9',
-          'standard'
+          'standard',
+          openAIImageModel
         );
         if (result && result.length > 0) {
           images.push(...result);
@@ -115,13 +170,8 @@ export const generateIllustratedCards = async (prompt: string, style: ImageStyle
     }
   }
 
-  // 默认使用Gemini API
-  const ai = new GoogleGenAI({
-    apiKey,
-    httpOptions: {
-      baseUrl: 'https://api.ai-wave.org/gemini'
-    }
-  });
+  // 使用浏览器兼容的AI实例
+  const ai = createBrowserCompatibleAI(resolvedApiKey, resolveGeminiBaseUrl(activeConfig));
 
   try {
     if (model === ImageModel.NANO_BANANA) {
@@ -158,7 +208,7 @@ export const generateIllustratedCards = async (prompt: string, style: ImageStyle
       if (images.length > 0) return images.slice(0, 4);
 
     } else if (model === ImageModel.IMAGEN) {
-      // 使用 Gemini 2.5 Flash Image (已从 imagen-4.0 迁移)
+      // 使用 Gemini 2.5 Flash Image 模型
       const fullPrompt = `
         **Primary Goal:** Generate a set of exactly 4 distinct, separate educational infographic images to explain the concept of: "${prompt}".
 
@@ -200,15 +250,11 @@ export const generateIllustratedCards = async (prompt: string, style: ImageStyle
 };
 
 export const generateComicStrip = async (story: string, style: ImageStyle, apiKey: string, numberOfImages: number): Promise<{ imageUrls: string[], panelPrompts: string[] }> => {
-    if (!apiKey) {
-        throw new Error("API Key is required to generate images.");
-    }
-    const ai = new GoogleGenAI({ 
+    const { apiKey: resolvedApiKey, activeConfig } = resolveApiContext(
         apiKey,
-        httpOptions: {
-            baseUrl: 'https://api.ai-wave.org/gemini'
-        }
-    });
+        "请先设置可用的 API Key,再尝试生成连环画。"
+    );
+    const ai = createBrowserCompatibleAI(resolvedApiKey, resolveGeminiBaseUrl(activeConfig));
 
     try {
         // Step 1: Generate detailed prompts for each panel using a text model
@@ -255,7 +301,7 @@ export const generateComicStrip = async (story: string, style: ImageStyle, apiKe
         // Step 2: Generate an image for each prompt using Gemini 2.5 Flash Image
         const imageGenerationPromises = panelPrompts.map(panelPrompt => {
             return ai.models.generateContent({
-                model: ImageModel.IMAGEN, // 现在使用 gemini-2.5-flash-image-preview
+                model: ImageModel.IMAGEN, // 使用 gemini-2.5-flash-image 模型
                 contents: {
                     parts: [{ text: panelPrompt }],
                 },
@@ -290,15 +336,11 @@ export const generateComicStrip = async (story: string, style: ImageStyle, apiKe
 };
 
 export const editComicPanel = async (originalImageBase64: string, prompt: string, apiKey: string): Promise<string> => {
-    if (!apiKey) {
-        throw new Error("API Key is required to edit images.");
-    }
-    const ai = new GoogleGenAI({ 
+    const { apiKey: resolvedApiKey, activeConfig } = resolveApiContext(
         apiKey,
-        httpOptions: {
-            baseUrl: 'https://api.ai-wave.org/gemini'
-        }
-    });
+        "请先设置可用的 API Key,再尝试编辑连环画分镜。"
+    );
+    const ai = createBrowserCompatibleAI(resolvedApiKey, resolveGeminiBaseUrl(activeConfig));
 
     try {
         const imagePart = base64ToGenerativePart(originalImageBase64);
@@ -329,15 +371,11 @@ export const editComicPanel = async (originalImageBase64: string, prompt: string
 
 
 export const generateVideoScriptsForComicStrip = async (story: string, images: GeneratedImage[], apiKey: string): Promise<string[]> => {
-    if (!apiKey) {
-      throw new Error("API Key is required to generate video scripts.");
-    }
-    const ai = new GoogleGenAI({ 
-        apiKey,
-        httpOptions: {
-            baseUrl: 'https://api.ai-wave.org/gemini'
-        }
-    });
+    const { apiKey: resolvedApiKey, activeConfig } = resolveApiContext(
+      apiKey,
+      "请先设置可用的 API Key,再尝试生成视频脚本。"
+    );
+    const ai = createBrowserCompatibleAI(resolvedApiKey, resolveGeminiBaseUrl(activeConfig));
   
     try {
         const imageParts = images.map(img => base64ToGenerativePart(img.src));
@@ -418,74 +456,74 @@ export const generateVideoScriptsForComicStrip = async (story: string, images: G
 };
 
 
-export const generateTextToImage = async (prompt: string, negativePrompt: string, apiKey: string, numberOfImages: number, aspectRatio: AspectRatio): Promise<string[]> => {
-    if (!apiKey) {
-      throw new Error("API Key is required to generate images.");
-    }
+export const generateTextToImage = async (
+  prompt: string,
+  negativePrompt: string,
+  apiKey: string,
+  numberOfImages: number,
+  aspectRatio: AspectRatio
+): Promise<string[]> => {
+  const { apiKey: resolvedApiKey, activeConfig } = resolveApiContext(
+    apiKey,
+    "请先设置可用的 API Key,再尝试以文生图。"
+  );
 
-    // 获取当前激活的API配置
-    const activeConfig = getActiveAPIConfig();
-
-    // 根据provider路由到相应的实现
-    if (activeConfig.enabled && activeConfig.provider === 'openai') {
-      // 使用OpenAI API
-      try {
-        return await generateImageWithOpenAI(
-          prompt,
-          activeConfig.baseUrl,
-          activeConfig.apiKey,
-          numberOfImages,
-          aspectRatio,
-          'standard' // 可以改为'hd'以获得更高质量
-        );
-      } catch (error) {
-        throw handleApiError(error);
-      }
-    }
-
-    // 默认使用Gemini API
-    const ai = new GoogleGenAI({
-        apiKey,
-        httpOptions: {
-            baseUrl: 'https://api.ai-wave.org/gemini'
-        }
-    });
-
+  if (activeConfig.enabled && activeConfig.provider === 'openai') {
     try {
-      // 使用 Gemini 2.5 Flash Image (已从 imagen-4.0 迁移)
-      let fullPrompt = prompt;
-      if (negativePrompt && negativePrompt.trim()) {
-        fullPrompt += `\n\nIMPORTANT: DO NOT include or depict: ${negativePrompt.trim()}`;
-      }
-      fullPrompt += `\n\nGenerate exactly ${numberOfImages} distinct images in ${aspectRatio} aspect ratio.`;
+      const openAIImageModel = (activeConfig.imageModel && activeConfig.imageModel.trim()) || 'dall-e-3';
 
-      const response = await ai.models.generateContent({
-        model: ImageModel.IMAGEN, // 现在使用 gemini-2.5-flash-image-preview
-        contents: {
-          parts: [{ text: fullPrompt }],
-        },
-        config: {
-          responseModalities: [Modality.IMAGE, Modality.TEXT],
-        },
-      });
-
-      const images: string[] = [];
-      if (response.candidates && response.candidates.length > 0) {
-        for (const part of response.candidates[0].content.parts) {
-          if (part.inlineData && part.inlineData.data) {
-            images.push(`data:${part.inlineData.mimeType};base64,${part.inlineData.data}`);
-          }
-        }
-      }
-
-      if (images.length > 0) {
-        return images.slice(0, numberOfImages);
-      }
-
-      throw new Error("AI未能生成任何图片。请尝试更换您的提示词。");
+      return await generateImageWithOpenAI(
+        prompt,
+        activeConfig.baseUrl,
+        resolvedApiKey,
+        numberOfImages,
+        aspectRatio,
+        'standard',
+        openAIImageModel
+      );
     } catch (error) {
       throw handleApiError(error);
     }
+  }
+
+  // 默认使用Gemini API
+  const ai = createBrowserCompatibleAI(resolvedApiKey, resolveGeminiBaseUrl(activeConfig));
+
+  try {
+    // 使用 Gemini 2.5 Flash Image 模型
+    let fullPrompt = prompt;
+    if (negativePrompt && negativePrompt.trim()) {
+      fullPrompt += `\n\nIMPORTANT: DO NOT include or depict: ${negativePrompt.trim()}`;
+    }
+    fullPrompt += `\n\nGenerate exactly ${numberOfImages} distinct images in ${aspectRatio} aspect ratio.`;
+
+    const response = await ai.models.generateContent({
+      model: ImageModel.IMAGEN, // 使用 gemini-2.5-flash-image 模型
+      contents: {
+        parts: [{ text: fullPrompt }],
+      },
+      config: {
+        responseModalities: [Modality.IMAGE, Modality.TEXT],
+      },
+    });
+
+    const images: string[] = [];
+    if (response.candidates && response.candidates.length > 0) {
+      for (const part of response.candidates[0].content.parts) {
+        if (part.inlineData && part.inlineData.data) {
+          images.push(`data:${part.inlineData.mimeType};base64,${part.inlineData.data}`);
+        }
+      }
+    }
+
+    if (images.length > 0) {
+      return images.slice(0, numberOfImages);
+    }
+
+    throw new Error("AI未能生成任何图片。请尝试更换您的提示词。");
+  } catch (error) {
+    throw handleApiError(error);
+  }
 };
 
 const fileToGenerativePart = (file: File): Promise<{inlineData: {data: string, mimeType: string}}> => {
@@ -510,16 +548,12 @@ const fileToGenerativePart = (file: File): Promise<{inlineData: {data: string, m
 };
 
 export const generateFromImageAndPrompt = async (prompt: string, files: File[], apiKey: string): Promise<string[]> => {
-  if (!apiKey) {
-    throw new Error("API Key is required to generate images.");
-  }
-  const ai = new GoogleGenAI({ 
+  const { apiKey: resolvedApiKey, activeConfig } = resolveApiContext(
     apiKey,
-    httpOptions: {
-      baseUrl: 'https://api.ai-wave.org/gemini'
-    }
-  });
-  const model = 'gemini-2.5-flash-image-preview';
+    "请先设置可用的 API Key,再尝试以图生图。"
+  );
+  const ai = createBrowserCompatibleAI(resolvedApiKey, resolveGeminiBaseUrl(activeConfig));
+  const model = 'gemini-2.5-flash-image';
 
   try {
     const imageParts = await Promise.all(files.map(fileToGenerativePart));
@@ -562,16 +596,12 @@ export const generateWithStyleInspiration = async (
   apiKey: string,
   strength: InspirationStrength
 ): Promise<string[]> => {
-  if (!apiKey) {
-    throw new Error("API Key is required to generate images.");
-  }
-  const ai = new GoogleGenAI({ 
+  const { apiKey: resolvedApiKey, activeConfig } = resolveApiContext(
     apiKey,
-    httpOptions: {
-      baseUrl: 'https://api.ai-wave.org/gemini'
-    }
-  });
-  const model = 'gemini-2.5-flash-image-preview';
+    "请先设置可用的 API Key,再尝试风格迁移。"
+  );
+  const ai = createBrowserCompatibleAI(resolvedApiKey, resolveGeminiBaseUrl(activeConfig));
+  const model = 'gemini-2.5-flash-image';
 
   try {
     const imagePart = await fileToGenerativePart(referenceImageFile);
@@ -618,20 +648,16 @@ export const generateWithStyleInspiration = async (
 
 
 export const generateInpainting = async (prompt: string, originalImageFile: File, maskFile: File, apiKey: string): Promise<string[]> => {
-  if (!apiKey) {
-    throw new Error("API Key is required for inpainting.");
-  }
-  const ai = new GoogleGenAI({ 
+  const { apiKey: resolvedApiKey, activeConfig } = resolveApiContext(
     apiKey,
-    httpOptions: {
-      baseUrl: 'https://api.ai-wave.org/gemini'
-    }
-  });
-  const model = 'gemini-2.5-flash-image-preview';
+    "请先设置可用的 API Key,再尝试图像修复。"
+  );
+  const ai = createBrowserCompatibleAI(resolvedApiKey, resolveGeminiBaseUrl(activeConfig));
+  const model = 'gemini-2.5-flash-image';
 
   try {
-    const textPart = { 
-      text: `Task: Inpainting. Using the provided mask, replace the masked (white) area of the original image with this content: "${prompt}". The new content should blend seamlessly with the rest of the image.` 
+    const textPart = {
+      text: `Task: Inpainting. Using the provided mask, replace the masked (white) area of the original image with this content: "${prompt}". The new content should blend seamlessly with the rest of the image.`
     };
     const originalImagePart = await fileToGenerativePart(originalImageFile);
     const maskPart = await fileToGenerativePart(maskFile);
@@ -673,13 +699,14 @@ export const generateVideo = async (
   videoModel: string,
   apiKey: string
 ): Promise<any> => {
-    if (!apiKey) {
-        throw new Error("API Key is required to generate videos.");
-    }
+    const { apiKey: resolvedApiKey } = resolveApiContext(
+        apiKey,
+        "请先设置可用的 API Key,再尝试生成视频。"
+    );
 
     // 使用新的 API 端点
     const ai = new GoogleGenAI({
-        apiKey,
+        apiKey: resolvedApiKey,
         httpOptions: {
             baseUrl: 'https://jp.duckcoding.com/v1'
         }
@@ -722,20 +749,16 @@ export const generateVideoTransition = async (
     style: ImageStyle,
     apiKey: string
 ): Promise<any> => {
-    if (!apiKey) {
-        throw new Error("API Key is required to generate videos.");
-    }
-    const ai = new GoogleGenAI({ 
+    const { apiKey: resolvedApiKey, activeConfig } = resolveApiContext(
         apiKey,
-        httpOptions: {
-            baseUrl: 'https://api.ai-wave.org/gemini'
-        }
-    });
+        "请先设置可用的 API Key,再尝试生成转场视频。"
+    );
+    const ai = createBrowserCompatibleAI(resolvedApiKey, resolveGeminiBaseUrl(activeConfig));
 
     const fullPrompt = `Create a very short, 1.5-second seamless video transition. The video must start with the provided image. Then, smoothly and cinematically animate it to transition into the following scene: "${nextSceneScript}".
     The overall story is about: "${storyContext}".
     CRITICAL: Maintain this art style throughout the transition: ${stylePrompts[style]}`;
-    
+
     const imagePart = base64ToGenerativePart(startImage.src);
     
     const requestPayload: any = {
@@ -759,11 +782,12 @@ export const generateVideoTransition = async (
 };
 
 export const getVideosOperation = async (operation: any, apiKey: string): Promise<any> => {
-    if (!apiKey) {
-        throw new Error("API Key is required.");
-    }
-    const ai = new GoogleGenAI({
+    const { apiKey: resolvedApiKey } = resolveApiContext(
         apiKey,
+        "请先设置可用的 API Key,再查询视频任务。"
+    );
+    const ai = new GoogleGenAI({
+        apiKey: resolvedApiKey,
         httpOptions: {
             baseUrl: 'https://jp.duckcoding.com/v1'
         }

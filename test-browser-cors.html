@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>浏览器 CORS 修复测试</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .test-section {
+            background: white;
+            padding: 20px;
+            margin: 20px 0;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        button {
+            background: #4CAF50;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+            margin: 10px 5px;
+        }
+        button:hover {
+            background: #45a049;
+        }
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+        .result {
+            margin-top: 15px;
+            padding: 15px;
+            border-radius: 4px;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+        }
+        .success {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        .error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+        .loading {
+            background: #fff3cd;
+            color: #856404;
+            border: 1px solid #ffeaa7;
+        }
+        h1 {
+            color: #333;
+        }
+        h2 {
+            color: #666;
+            font-size: 18px;
+        }
+        code {
+            background: #f4f4f4;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-family: 'Courier New', monospace;
+        }
+    </style>
+</head>
+<body>
+    <h1>🧪 浏览器 CORS 修复测试</h1>
+
+    <div class="test-section">
+        <h2>测试1: 旧方法 (应该失败 - x-goog-api-key header)</h2>
+        <p>这个测试会尝试使用 <code>x-goog-api-key</code> header,应该会被浏览器阻止。</p>
+        <button onclick="testOldMethod()">运行测试</button>
+        <div id="result-old" class="result" style="display:none;"></div>
+    </div>
+
+    <div class="test-section">
+        <h2>测试2: 新方法 (应该成功 - URL参数)</h2>
+        <p>这个测试使用 URL 查询参数 <code>?key=xxx</code>,应该可以正常工作。</p>
+        <button onclick="testNewMethod()">运行测试</button>
+        <div id="result-new" class="result" style="display:none;"></div>
+    </div>
+
+    <div class="test-section">
+        <h2>测试3: 生成图片测试</h2>
+        <p>测试实际的图像生成功能是否正常工作。</p>
+        <button onclick="testImageGeneration()">运行测试</button>
+        <div id="result-image" class="result" style="display:none;"></div>
+        <div id="image-container" style="margin-top: 15px;"></div>
+    </div>
+
+    <script>
+        const API_KEY = 'sk-HORXfT0TH4wyjQyJ3e1aeANhiaeU0zXf9znb983iQUMp6FlP';
+        const BASE_URL = 'https://yunwu.ai';
+
+        function showResult(elementId, message, isSuccess, isLoading = false) {
+            const element = document.getElementById(elementId);
+            element.style.display = 'block';
+            element.className = 'result ' + (isLoading ? 'loading' : (isSuccess ? 'success' : 'error'));
+            element.textContent = message;
+        }
+
+        async function testOldMethod() {
+            const resultId = 'result-old';
+            showResult(resultId, '⏳ 测试中...', false, true);
+
+            try {
+                const response = await fetch(`${BASE_URL}/v1beta/models/gemini-2.5-flash:generateContent`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'x-goog-api-key': API_KEY  // 这会被浏览器阻止
+                    },
+                    body: JSON.stringify({
+                        contents: [{ parts: [{ text: 'Hello' }] }]
+                    })
+                });
+
+                if (response.ok) {
+                    showResult(resultId, '❌ 意外成功！旧方法应该会被CORS阻止。', false);
+                } else {
+                    const error = await response.text();
+                    showResult(resultId, `❌ 请求失败: ${error.substring(0, 200)}...`, false);
+                }
+            } catch (error) {
+                // 这是预期的结果
+                showResult(resultId, `✅ 预期失败！\n错误信息: ${error.message}\n\n这证明了为什么我们需要修复CORS问题。`, true);
+            }
+        }
+
+        async function testNewMethod() {
+            const resultId = 'result-new';
+            showResult(resultId, '⏳ 测试中...', false, true);
+
+            try {
+                const response = await fetch(`${BASE_URL}/v1beta/models/gemini-2.5-flash:generateContent?key=${API_KEY}`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        contents: [{ parts: [{ text: 'Hello, 请用中文回复' }] }]
+                    })
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    const text = data.candidates?.[0]?.content?.parts?.[0]?.text || 'No text response';
+                    showResult(resultId, `✅ 成功！\n\n响应内容:\n${text}`, true);
+                } else {
+                    const error = await response.text();
+                    showResult(resultId, `❌ 请求失败 (${response.status}):\n${error.substring(0, 300)}...`, false);
+                }
+            } catch (error) {
+                showResult(resultId, `❌ 错误: ${error.message}`, false);
+            }
+        }
+
+        async function testImageGeneration() {
+            const resultId = 'result-image';
+            const imageContainer = document.getElementById('image-container');
+            imageContainer.innerHTML = '';
+            showResult(resultId, '⏳ 正在生成图片,请稍候(可能需要15-30秒)...', false, true);
+
+            try {
+                const response = await fetch(`${BASE_URL}/v1beta/models/gemini-2.5-flash-image:generateContent?key=${API_KEY}`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        contents: [{
+                            parts: [{ text: 'Generate a cute cartoon cat' }]
+                        }],
+                        config: {
+                            responseModalities: ['IMAGE', 'TEXT']
+                        }
+                    })
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    const parts = data.candidates?.[0]?.content?.parts || [];
+
+                    let imageCount = 0;
+                    for (const part of parts) {
+                        if (part.inlineData && part.inlineData.data) {
+                            imageCount++;
+                            const img = document.createElement('img');
+                            img.src = `data:${part.inlineData.mimeType};base64,${part.inlineData.data}`;
+                            img.style.maxWidth = '100%';
+                            img.style.marginTop = '10px';
+                            img.style.borderRadius = '8px';
+                            imageContainer.appendChild(img);
+                        }
+                    }
+
+                    if (imageCount > 0) {
+                        showResult(resultId, `✅ 成功生成 ${imageCount} 张图片！`, true);
+                    } else {
+                        showResult(resultId, '⚠️ API调用成功,但未返回图片数据', false);
+                    }
+                } else {
+                    const error = await response.text();
+                    showResult(resultId, `❌ 请求失败 (${response.status}):\n${error.substring(0, 300)}...`, false);
+                }
+            } catch (error) {
+                showResult(resultId, `❌ 错误: ${error.message}`, false);
+            }
+        }
+    </script>
+</body>
+</html>

@@ -18,9 +18,11 @@ const API_CONFIG_KEY = 'image-studio-api-config';
 const DEFAULT_GEMINI_CONFIG: APIConfig = {
   provider: 'gemini',
   name: 'Gemini (默认)',
-  baseUrl: 'https://api.ai-wave.org/gemini',
+  baseUrl: 'https://yunwu.ai',
   apiKey: '',
   enabled: true,
+  imageModel: 'gemini-2.5-flash-image',
+  textModel: 'gemini-2.5-flash',
 };
 
 const DEFAULT_OPENAI_CONFIG: APIConfig = {
@@ -29,6 +31,8 @@ const DEFAULT_OPENAI_CONFIG: APIConfig = {
   baseUrl: 'https://api.openai.com/v1',
   apiKey: '',
   enabled: false,
+  imageModel: 'dall-e-3',
+  textModel: 'gpt-4o',
 };
 
 /**
@@ -98,9 +102,13 @@ export function getAPIConfig(): APIConfig | null {
     const key = getEncryptionKey();
 
     // 解密API密钥
+    const decryptedKey = simpleDecrypt(config.apiKey, key);
+    const defaults = getDefaultConfig(config.provider || 'gemini');
+
     return {
+      ...defaults,
       ...config,
-      apiKey: simpleDecrypt(config.apiKey, key),
+      apiKey: decryptedKey,
     };
   } catch (error) {
     console.error('读取API配置失败:', error);
@@ -119,7 +127,9 @@ export function clearAPIConfig(): void {
  * 获取默认配置
  */
 export function getDefaultConfig(provider: APIProviderType): APIConfig {
-  return provider === 'gemini' ? { ...DEFAULT_GEMINI_CONFIG } : { ...DEFAULT_OPENAI_CONFIG };
+  return provider === 'gemini'
+    ? { ...DEFAULT_GEMINI_CONFIG }
+    : { ...DEFAULT_OPENAI_CONFIG };
 }
 
 /**
@@ -218,9 +228,9 @@ export async function testAPIConnection(config: APIConfig): Promise<APITestResul
 
   if (config.provider === 'gemini') {
     return testGeminiConnection(config.baseUrl, config.apiKey);
-  } else {
-    return testOpenAIConnection(config.baseUrl, config.apiKey);
   }
+
+  return testOpenAIConnection(config.baseUrl, config.apiKey);
 }
 
 /**
